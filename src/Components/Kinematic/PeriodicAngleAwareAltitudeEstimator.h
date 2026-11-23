@@ -45,6 +45,7 @@ namespace Inertia
 				uint16_t MaxDistance = 0;
 				Inertia::Model::vector16_t SensorOffset{};
 				bool HasAltitude = false;
+				bool Running = false;
 
 			public:
 				PeriodicAngleAwareAltitudeEstimator(
@@ -74,6 +75,7 @@ namespace Inertia
 				bool Start() override
 				{
 					HasAltitude = false;
+					Running = true;
 
 					return true;
 				}
@@ -81,24 +83,27 @@ namespace Inertia
 				void Stop() override
 				{
 					HasAltitude = false;
+					Running = false;
 				}
 
 				bool GetData(Inertia::Model::timestamped_quality_range16_t& out_data) override
 				{
-					//out_data = LastAltitude;
+					if (!IsAvailable()) return false;
 					out_data = FilteredAltitude;
-					return HasAltitude;
+					return true;
 				}
 
 				bool GetRawData(Inertia::Model::timestamped_quality_range16_t& out_data)
 				{
+					if (!IsAvailable()) return false;
 					out_data = LastAltitude;
-					return HasAltitude;
+					return true;
 				}
 
 			public:
 				void Step() override
 				{
+					if (!Running) return;
 					Inertia::Model::timestamped_quality_range16_t range{};
 					Inertia::Model::timestamped_euler_angle_t orientation{};
 
@@ -106,7 +111,7 @@ namespace Inertia
 						&& GroundDistanceSource->GetData(range))
 					{
 						const uint32_t sampleAge = micros() - range.timestamp;
-						if (sampleAge > (DISTANCE_SENSOR_TIMEOUT))
+						if (sampleAge >= DISTANCE_SENSOR_TIMEOUT || range.quality == 0)
 						{
 							// Data is too old, skip processing and mark altitude as unavailable.
 							HasAltitude = false;
@@ -118,6 +123,7 @@ namespace Inertia
 							// then the altitude reading would be unreliable, and we can mark it as such by setting quality to 0.
 							if (OrientationSource != nullptr
 								&& OrientationSource->GetData(orientation)
+								&& uint32_t(micros() - orientation.timestamp) < DISTANCE_SENSOR_TIMEOUT
 								&& (orientation.pitch < IntegerSignal::Trigonometry::ANGLE_90 || orientation.pitch > IntegerSignal::Trigonometry::ANGLE_270)
 								&& (orientation.roll < IntegerSignal::Trigonometry::ANGLE_90 || orientation.roll > IntegerSignal::Trigonometry::ANGLE_270))
 							{
@@ -165,6 +171,21 @@ namespace Inertia
 					{
 						HasAltitude = false;
 					}
+				}
+
+			private:
+				bool IsAvailable() const
+				{
+					Inertia::Model::timestamped_quality_range16_t range{};
+					Inertia::Model::timestamped_euler_angle_t orientation{};
+					return Running && HasAltitude && GroundDistanceSource != nullptr && OrientationSource != nullptr
+						&& GroundDistanceSource->GetData(range) && OrientationSource->GetData(orientation)
+						&& range.quality != 0
+						&& uint32_t(micros() - LastAltitude.timestamp) < DISTANCE_SENSOR_TIMEOUT
+						&& uint32_t(micros() - range.timestamp) < DISTANCE_SENSOR_TIMEOUT
+						&& uint32_t(micros() - orientation.timestamp) < DISTANCE_SENSOR_TIMEOUT
+						&& (orientation.pitch < IntegerSignal::Trigonometry::ANGLE_90 || orientation.pitch > IntegerSignal::Trigonometry::ANGLE_270)
+						&& (orientation.roll < IntegerSignal::Trigonometry::ANGLE_90 || orientation.roll > IntegerSignal::Trigonometry::ANGLE_270);
 				}
 			};
 		}

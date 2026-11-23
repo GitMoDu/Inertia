@@ -22,6 +22,7 @@ namespace Inertia
 					{
 					private:
 						static constexpr uint32_t ErrorLogIntervalMillis = 1000;
+						static constexpr uint32_t SampleTimeoutMicros = 500000;
 
 					private:
 						enum class StateEnum : uint8_t
@@ -96,7 +97,7 @@ namespace Inertia
 
 						bool GetFlow(Model::timestamped_quality_flow_translation_t& out_data)
 						{
-							if (FlowDataAvailable)
+							if (FlowDataAvailable && uint32_t(micros() - FlowData.timestamp) < SampleTimeoutMicros)
 							{
 								memcpy(&out_data, &FlowData, sizeof(Model::timestamped_quality_flow_translation_t));
 								return true;
@@ -107,7 +108,7 @@ namespace Inertia
 
 						bool GetRange(Model::timestamped_quality_range16_t& out_data)
 						{
-							if (RangeDataAvailable)
+							if (RangeDataAvailable && uint32_t(micros() - RangeData.timestamp) < SampleTimeoutMicros)
 							{
 								memcpy(&out_data, &RangeData, sizeof(Model::timestamped_quality_range16_t));
 								return true;

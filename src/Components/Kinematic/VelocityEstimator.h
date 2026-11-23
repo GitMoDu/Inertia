@@ -21,6 +21,7 @@ namespace Inertia
 			{
 			private:
 				static constexpr uint32_t ONE_SECOND_MICROS = 1000000;
+				static constexpr uint32_t SampleTimeoutMicros = 500000;
 
 			private:
 				Inertia::Components::DataSource::IDataSource<Inertia::Model::timestamped_position_t>* TranslationSource;
@@ -35,6 +36,8 @@ namespace Inertia
 
 				Inertia::Model::timestamped_velocity_t LastVelocity{};
 				bool HasVelocity = false;
+				bool HasBaseline = false;
+				bool Running = false;
 				Inertia::Model::timestamped_position_t LastTranslation{};
 
 
@@ -50,6 +53,8 @@ namespace Inertia
 				{
 					LastVelocity = {};
 					HasVelocity = false;
+					HasBaseline = false;
+					Running = true;
 					LastTranslation = {};
 
 					VelocityFilterX.Clear();
@@ -62,61 +67,81 @@ namespace Inertia
 				{
 					LastVelocity = {};
 					HasVelocity = false;
+					HasBaseline = false;
+					Running = false;
 					LastTranslation = {};
 				}
 
 				bool GetData(Inertia::Model::timestamped_velocity_t& out_data) override
 				{
+					if (!IsAvailable()) return false;
+					out_data = LastVelocity;
 					out_data.x = VelocityFilterX.Get();
 					out_data.y = VelocityFilterY.Get();
-					out_data.timestamp = LastVelocity.timestamp;
-
-					return HasVelocity;
+					return true;
 				}
 
 				bool GetDataRaw(Inertia::Model::timestamped_velocity_t& out_data)
 				{
+					if (!IsAvailable()) return false;
 					out_data = LastVelocity;
-					out_data.timestamp = LastVelocity.timestamp;
-
-					return HasVelocity;
+					return true;
 				}
 
 			public:
 				void Step() override
 				{
 					Inertia::Model::timestamped_position_t translation{};
-
-					if (TranslationSource != nullptr
-						&& TranslationSource->GetData(translation))
+					if (!ReadSource(translation))
 					{
-						if (translation.timestamp != LastTranslation.timestamp)
-						{
-							const uint32_t timestamp = micros();
-
-							const uint32_t deltaMicros = timestamp - LastTranslation.timestamp;
-							const int32_t translatedX = translation.x - LastTranslation.x;
-							const int32_t translatedY = translation.y - LastTranslation.y;
-
-							LastVelocity.timestamp = timestamp;
-							LastVelocity.x = (static_cast<int64_t>(ONE_SECOND_MICROS) * translatedX) / deltaMicros;
-							LastVelocity.y = (static_cast<int64_t>(ONE_SECOND_MICROS) * translatedY) / deltaMicros;
-
-							VelocityFilterX.Set(LastVelocity.x);
-							VelocityFilterY.Set(LastVelocity.y);
-
-							HasVelocity = true;
-						}
-
-						VelocityFilterX.Step();
-						VelocityFilterY.Step();
-
+						HasVelocity = HasBaseline = false;
+						return;
+					}
+					const uint32_t deltaMicros = translation.timestamp - LastTranslation.timestamp;
+					if (!HasBaseline || deltaMicros >= SampleTimeoutMicros)
+					{
 						LastTranslation = translation;
-					}
-					else
-					{
+						HasBaseline = true;
 						HasVelocity = false;
+						return;
 					}
+					if (deltaMicros == 0) return;
+					const int64_t translatedX = int64_t(translation.x) - LastTranslation.x;
+					const int64_t translatedY = int64_t(translation.y) - LastTranslation.y;
+					LastVelocity.timestamp = translation.timestamp;
+					LastVelocity.x = static_cast<int32_t>(IntegerSignal::LimitValue<int64_t>(
+						ONE_SECOND_MICROS * translatedX / deltaMicros, INT32_MIN, INT32_MAX));
+					LastVelocity.y = static_cast<int32_t>(IntegerSignal::LimitValue<int64_t>(
+						ONE_SECOND_MICROS * translatedY / deltaMicros, INT32_MIN, INT32_MAX));
+					if (!HasVelocity)
+					{
+						VelocityFilterX.Clear();
+						VelocityFilterY.Clear();
+					}
+					VelocityFilterX.Set(LastVelocity.x);
+					VelocityFilterY.Set(LastVelocity.y);
+					VelocityFilterX.Step();
+					VelocityFilterY.Step();
+					HasVelocity = true;
+					LastTranslation = translation;
+				}
+
+			private:
+				bool ReadSource(Inertia::Model::timestamped_position_t& source) const
+				{
+					return Running && TranslationSource != nullptr && TranslationSource->GetData(source)
+						&& uint32_t(micros() - source.timestamp) < SampleTimeoutMicros;
+				}
+
+				bool IsAvailable()
+				{
+					Inertia::Model::timestamped_position_t source{};
+					if (!ReadSource(source) || (HasVelocity && uint32_t(micros() - LastVelocity.timestamp) >= SampleTimeoutMicros))
+					{
+						HasVelocity = HasBaseline = false;
+						return false;
+					}
+					return HasVelocity;
 				}
 			};
 		}

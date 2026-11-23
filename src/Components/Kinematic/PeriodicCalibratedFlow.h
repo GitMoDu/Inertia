@@ -80,9 +80,14 @@ namespace Inertia
 
 				bool GetData(Inertia::Model::timestamped_quality_flow_translation_t& out_data) override
 				{
-					//out_data = LastFlow;
+					Inertia::Model::timestamped_quality_flow_translation_t source{};
+					if (!HasFlow || uint32_t(micros() - FilteredFlow.timestamp) >= SOURCE_TIMEOUT
+						|| FlowTranslationSource == nullptr || !FlowTranslationSource->GetData(source)
+						|| uint32_t(micros() - source.timestamp) >= SOURCE_TIMEOUT) return false;
 					out_data = FilteredFlow;
-					return HasFlow;
+					// A newer packet can lower confidence before the next calibration step.
+					out_data.quality = IntegerSignal::MinValue(out_data.quality, source.quality);
+					return true;
 				}
 
 			public:
@@ -94,7 +99,7 @@ namespace Inertia
 						&& FlowTranslationSource->GetData(rawFlow))
 					{
 						const uint32_t sampleAge = micros() - rawFlow.timestamp;
-						if (sampleAge > (SOURCE_TIMEOUT))
+						if (sampleAge >= SOURCE_TIMEOUT)
 						{
 							// Data is too old, skip processing and mark flow as unavailable.
 							HasFlow = false;

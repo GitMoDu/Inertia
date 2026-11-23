@@ -90,6 +90,7 @@ void setup()
 	range.Value.distance = 1000;
 	range.Value.timestamp = micros();
 	range.Value.quality = 201;
+	orientation.Value.timestamp = range.Value.timestamp;
 	PeriodicAngleAwareAltitudeEstimator<2> estimator(&range, &orientation);
 	estimator.SetDistanceLimits(0, 2000);
 	estimator.Start();
