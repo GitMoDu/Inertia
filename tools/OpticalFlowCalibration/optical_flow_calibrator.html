@@ -1,0 +1,2208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Inertia Optical Flow Automated Calibrator (120Hz)</title>
+    <style>
+        :root {
+            --bg: #090d14;
+            --panel: #111827;
+            --panel-alt: #1a2234;
+            --border: #293548;
+            --border-highlight: #38bdf8;
+            --text: #f3f4f6;
+            --muted: #9ca3af;
+            --accent: #38bdf8;
+            --accent-glow: rgba(56, 189, 248, 0.2);
+            --ok: #22c55e;
+            --ok-bg: rgba(34, 197, 94, 0.15);
+            --warn: #f59e0b;
+            --warn-bg: rgba(245, 158, 11, 0.15);
+            --danger: #ef4444;
+            --danger-bg: rgba(239, 68, 68, 0.15);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            background: var(--bg);
+            color: var(--text);
+            font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            display: grid;
+            grid-template-columns: 420px 1fr;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        /* Sidebar Styling */
+        aside {
+            background: var(--panel);
+            border-right: 1px solid var(--border);
+            padding: 14px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            z-index: 10;
+        }
+
+        header {
+            display: flex;
+            flex-direction: column;
+            gap: 3px;
+            border-bottom: 1px solid var(--border);
+            padding-bottom: 10px;
+        }
+
+        h1 {
+            font-size: 15px;
+            font-weight: 700;
+            color: #fff;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        h1 .tag {
+            font-size: 10px;
+            background: #1e3a8a;
+            color: #93c5fd;
+            padding: 2px 6px;
+            border-radius: 4px;
+            text-transform: uppercase;
+        }
+
+        .sub {
+            font-size: 11px;
+            color: var(--muted);
+            line-height: 1.35;
+        }
+
+        .box {
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 10px;
+            background: var(--panel-alt);
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .title {
+            font-size: 11px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.6px;
+            color: var(--accent);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .row {
+            display: grid;
+            grid-template-columns: 1fr 105px;
+            gap: 8px;
+            align-items: center;
+        }
+
+        label {
+            font-size: 12px;
+            color: var(--text);
+        }
+
+        .u {
+            color: var(--muted);
+            font-size: 10.5px;
+        }
+
+        input[type="number"], select {
+            width: 100%;
+            background: var(--bg);
+            border: 1px solid var(--border);
+            color: var(--text);
+            padding: 5px 8px;
+            border-radius: 5px;
+            font-size: 12px;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        }
+
+        input[type="number"]:focus, select:focus {
+            outline: none;
+            border-color: var(--border-highlight);
+        }
+
+        .btns {
+            display: flex;
+            gap: 6px;
+        }
+
+        button {
+            background: #2563eb;
+            color: #fff;
+            border: 1px solid #3b82f6;
+            padding: 6px 10px;
+            border-radius: 6px;
+            font-size: 11.5px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.15s ease;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 5px;
+        }
+
+        button:hover:not(:disabled) {
+            background: #1d4ed8;
+            border-color: #60a5fa;
+        }
+
+        button:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+        }
+
+        button.success {
+            background: #15803d;
+            border-color: #22c55e;
+            color: #fff;
+        }
+        button.success:hover:not(:disabled) {
+            background: #16a34a;
+        }
+
+        button.danger {
+            background: #b91c1c;
+            border-color: #ef4444;
+            color: #fff;
+        }
+
+        /* Status Badge */
+        .status-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            font-size: 11px;
+            font-weight: 600;
+            padding: 3px 8px;
+            border-radius: 9999px;
+            background: var(--panel);
+            border: 1px solid var(--border);
+            width: fit-content;
+        }
+
+        .status-badge .dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: var(--muted);
+        }
+
+        .status-badge.connected {
+            border-color: var(--ok);
+            color: var(--ok);
+            background: var(--ok-bg);
+        }
+        .status-badge.connected .dot { background: var(--ok); box-shadow: 0 0 6px var(--ok); }
+
+        .status-badge.running {
+            border-color: var(--warn);
+            color: var(--warn);
+            background: var(--warn-bg);
+        }
+        .status-badge.running .dot { background: var(--warn); box-shadow: 0 0 6px var(--warn); }
+
+        /* Calibrator ruler box */
+        .cal-box {
+            padding: 8px;
+            background: var(--bg);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+        }
+
+        #calBlock {
+            height: 12px;
+            background: var(--accent);
+            border-radius: 3px;
+            width: 75.6px;
+        }
+
+        /* Test Progress Bar */
+        .progress-container {
+            width: 100%;
+            background: var(--bg);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            height: 16px;
+            overflow: hidden;
+            position: relative;
+        }
+
+        .progress-bar {
+            height: 100%;
+            background: linear-gradient(90deg, #2563eb, #38bdf8);
+            width: 0%;
+            transition: width 0.1s linear;
+        }
+
+        .progress-text {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 10px;
+            font-weight: 700;
+            color: #fff;
+            text-shadow: 0 1px 2px rgba(0,0,0,0.8);
+            pointer-events: none;
+            white-space: nowrap;
+        }
+
+        /* Telemetry Grid */
+        .telemetry-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 6px;
+        }
+
+        .t-card {
+            background: var(--bg);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 6px 8px;
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+
+        .t-label {
+            font-size: 9.5px;
+            text-transform: uppercase;
+            color: var(--muted);
+            letter-spacing: 0.5px;
+        }
+
+        .t-val {
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            font-size: 13px;
+            font-weight: 700;
+            color: #fff;
+        }
+
+        .quality-meter {
+            height: 4px;
+            background: #374151;
+            border-radius: 2px;
+            overflow: hidden;
+            margin-top: 2px;
+        }
+
+        .quality-fill {
+            height: 100%;
+            background: var(--ok);
+            width: 0%;
+            transition: width 0.15s ease;
+        }
+
+        /* Results Card */
+        .result-box {
+            background: var(--bg);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 8px 10px;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            font-size: 11px;
+            line-height: 1.55;
+            color: #e5e7eb;
+        }
+
+        .result-box .hl {
+            color: var(--accent);
+            font-weight: 700;
+        }
+
+        .result-box .tag-sat {
+            display: inline-block;
+            background: rgba(245, 158, 11, 0.2);
+            color: #fbbf24;
+            padding: 1px 5px;
+            border-radius: 3px;
+            font-size: 10px;
+            font-weight: 600;
+        }
+
+        /* History Table */
+        .table-wrap {
+            max-height: 170px;
+            overflow-y: auto;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            background: var(--bg);
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 10.5px;
+            text-align: left;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        }
+
+        th, td {
+            padding: 5px 5px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        th {
+            background: var(--panel);
+            color: var(--muted);
+            font-size: 9px;
+            text-transform: uppercase;
+            position: sticky;
+            top: 0;
+            z-index: 2;
+        }
+
+        /* Vector indicator & Chart canvases */
+        #vectorCanvas {
+            width: 100%;
+            height: 180px;
+            background: #080d16;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            display: block;
+        }
+
+        #chartCanvas {
+            width: 100%;
+            height: 130px;
+            background: var(--bg);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            display: block;
+        }
+
+        /* Main Viewport Styling */
+        main {
+            position: relative;
+            background: #000;
+            overflow: hidden;
+        }
+
+        canvas#c {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+
+        .overlay-banner {
+            position: absolute;
+            bottom: 24px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(15, 23, 42, 0.92);
+            backdrop-filter: blur(10px);
+            border: 1px solid var(--border-highlight);
+            border-radius: 10px;
+            padding: 12px 24px;
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            gap: 6px;
+            box-shadow: 0 8px 30px rgba(0,0,0,0.7);
+            z-index: 5;
+            min-width: 340px;
+        }
+
+        .overlay-banner.visible {
+            display: flex;
+        }
+
+        .banner-step {
+            font-size: 13px;
+            font-weight: 700;
+            color: #93c5fd;
+            letter-spacing: 0.5px;
+        }
+
+        .banner-speed {
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            font-size: 19px;
+            font-weight: 800;
+            color: var(--accent);
+        }
+
+        /* Fullscreen button */
+        .btn-fullscreen {
+            position: absolute;
+            top: 12px;
+            left: 14px;
+            background: rgba(17, 24, 39, 0.75);
+            backdrop-filter: blur(6px);
+            border: 1px solid var(--border);
+            color: var(--text);
+            padding: 6px 12px;
+            border-radius: 6px;
+            font-size: 11px;
+            cursor: pointer;
+            z-index: 5;
+        }
+        .btn-fullscreen:hover {
+            background: rgba(31, 41, 55, 0.9);
+        }
+    </style>
+</head>
+<body>
+    <aside>
+        <header>
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+                <h1>Inertia Flow Calibrator</h1>
+                <span id="hudFps" class="tag" style="background:#065f46; color:#a7f3d0; font-family:ui-monospace, monospace; font-size:10px;">120 FPS</span>
+            </div>
+            <p class="sub">Automated speed sweep, linear regression &amp; saturation benchmark.</p>
+        </header>
+
+        <!-- 1. Serial Connection Card -->
+        <div class="box">
+            <div class="title">
+                1. Web Serial Drone Link
+                <span id="serialStatusBadge" class="status-badge"><span class="dot"></span><span id="serialStatusText">Disconnected</span></span>
+            </div>
+            <div class="btns">
+                <button id="btnConnect" style="flex:1;">Connect Drone USB (115200)</button>
+                <button id="btnDisconnect" class="danger" style="display:none; flex:1;">Disconnect</button>
+            </div>
+            <div class="telemetry-grid">
+                <div class="t-card">
+                    <span class="t-label">Packet Rate</span>
+                    <span class="t-val" id="valPacketHz">0.0 Hz</span>
+                </div>
+                <div class="t-card">
+                    <span class="t-label">Total Packets</span>
+                    <span class="t-val" id="valPacketCount">0</span>
+                </div>
+                <div class="t-card">
+                    <span class="t-label">Flow (X, Y)</span>
+                    <span class="t-val" id="valFlowXY">0, 0</span>
+                </div>
+                <div class="t-card">
+                    <span class="t-label">Flow Quality</span>
+                    <span class="t-val" id="valFlowQuality">0 / 255</span>
+                    <div class="quality-meter"><div id="qualityFill" class="quality-fill"></div></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 2. Screen Scale & Drone Height -->
+        <div class="box">
+            <div class="title">2. Screen Scale &amp; Drone Height</div>
+            <div class="row">
+                <label>Effective PPI <span class="u">(px/in)</span></label>
+                <input id="ppi" type="number" step="0.5" min="20" max="600" value="96" />
+            </div>
+            <div class="cal-box">
+                <div id="calBlock"></div>
+                <div class="sub" id="calText" style="margin-top:4px;">20.0 mm = 75.6 px</div>
+            </div>
+            <div class="row">
+                <label>Measured ruler <span class="u">(mm)</span></label>
+                <input id="measuredMm" type="number" step="0.5" min="1" max="300" value="20" />
+            </div>
+            <div class="btns">
+                <button id="btnCalPpi">Calibrate PPI with Ruler</button>
+            </div>
+
+            <!-- Drone Height Configuration -->
+            <div style="border-top: 1px solid var(--border); padding-top: 8px; margin-top: 4px; display:flex; flex-direction:column; gap:6px;">
+                <div class="row">
+                    <label>Baseline Sensor Height <span class="u">(flat)</span></label>
+                    <input id="baseHeightMm" type="number" step="1" min="1" max="500" value="80" />
+                </div>
+                <div class="sub">Lens height when drone rests flat on landing gear (~80 mm / 8 cm).</div>
+
+                <div class="row">
+                    <label>Added Lift / Spacers <span class="u">(mm)</span></label>
+                    <input id="addedHeightMm" type="number" step="1" min="0" max="2000" value="0" />
+                </div>
+                <div class="btns" style="flex-wrap: wrap;">
+                    <button class="btn-added" data-added="0">Flat (+0)</button>
+                    <button class="btn-added" data-added="10">+10mm</button>
+                    <button class="btn-added" data-added="20">+20mm</button>
+                    <button class="btn-added" data-added="30">+30mm</button>
+                    <button class="btn-added" data-added="50">+50mm</button>
+                    <button class="btn-added" data-added="80">+80mm</button>
+                    <button class="btn-added" data-added="100">+100mm</button>
+                </div>
+
+                <div class="row" style="background: var(--panel); padding: 6px 8px; border-radius: 6px; border: 1px solid var(--border);">
+                    <span style="font-size:12px; font-weight:600;">Total Optical Distance (D):</span>
+                    <span id="displayTotalDMm" style="font-size:13px; font-weight:700; color:var(--accent); text-align:right;">80 mm (8.0 cm)</span>
+                </div>
+
+                <div class="row">
+                    <label>Motion Scaling Mode</label>
+                    <select id="scaleMode">
+                        <option value="direct">Physical 1:1 Ground Speed (h = D)</option>
+                        <option value="simulated">Simulated Flight Altitude h</option>
+                    </select>
+                </div>
+                <div id="simAltRow" class="row" style="display:none;">
+                    <label>Virtual Alt h <span class="u">(mm)</span></label>
+                    <input id="simAltMm" type="number" step="10" min="10" max="10000" value="500" />
+                </div>
+                <div class="row">
+                    <label>Drone Placement</label>
+                    <select id="droneNoseDir">
+                        <option value="down" selected>Nose points Down ▼ (Bottom of screen)</option>
+                        <option value="up">Nose points Up ▲ (Top of screen)</option>
+                        <option value="right">Nose points Right ▶</option>
+                        <option value="left">Nose points Left ◀</option>
+                    </select>
+                </div>
+                <div class="sub" id="scaleModeDesc">Screen moves at true physical 1:1 ground speed under sensor (D = 80 mm).</div>
+            </div>
+        </div>
+
+        <!-- 3. Automated Test Sweep -->
+        <div class="box">
+            <div class="title">3. Automated Test Sweep (Up to 1500+ mm/s)</div>
+            <div class="row">
+                <label>Sweep Profile</label>
+                <select id="sweepProfile">
+                    <option value="dense1000">Comprehensive Dense Sweep (±1000 mm/s, 45 steps)</option>
+                    <option value="highspeed1500">High-Speed Stress Sweep (±1500 mm/s, 41 steps)</option>
+                    <option value="ultra2000">Ultra High-Speed (±2000 mm/s, 41 steps)</option>
+                    <option value="standard750">Extended Standard (±750 mm/s, 37 steps)</option>
+                    <option value="fine300">Fine Low-Speed Sweep (±300 mm/s, 41 steps)</option>
+                    <option value="xonly1000">X Axis Only (±1000 mm/s, 23 steps)</option>
+                    <option value="yonly1000">Y Axis Only (±1000 mm/s, 23 steps)</option>
+                    <option value="custom">Custom Configurable Range...</option>
+                </select>
+            </div>
+
+            <!-- Custom Sweep Controls -->
+            <div id="customSweepBox" style="display:none; flex-direction:column; gap:6px; background:var(--panel); padding:8px; border-radius:6px; border:1px solid var(--border);">
+                <div class="row">
+                    <label>Max Speed <span class="u">(mm/s)</span></label>
+                    <input id="customMaxSpeed" type="number" step="50" min="50" max="3000" value="1200" />
+                </div>
+                <div class="row">
+                    <label>Steps per Direction</label>
+                    <input id="customStepCount" type="number" step="1" min="3" max="25" value="10" />
+                </div>
+                <div class="row">
+                    <label>Axes</label>
+                    <select id="customAxes">
+                        <option value="both">Both X &amp; Y</option>
+                        <option value="x">X Only</option>
+                        <option value="y">Y Only</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="row">
+                <label>Step Duration <span class="u">(seconds)</span></label>
+                <input id="stepDuration" type="number" step="0.1" min="0.5" max="5.0" value="1.0" />
+            </div>
+            <div class="progress-container">
+                <div id="sweepProgressBar" class="progress-bar"></div>
+                <div id="sweepProgressText" class="progress-text">Ready to run</div>
+            </div>
+            <div class="btns">
+                <button id="btnRunSweep" class="success" style="flex:1;">▶ RUN AUTOMATED TEST</button>
+                <button id="btnStopSweep" class="danger" style="display:none;">■ Abort</button>
+            </div>
+            <div id="serialNotice" class="sub" style="color:var(--warn); margin-top:3px;">
+                ⚠ Click 'Connect Drone USB (115200)' in Section 1 before starting test.
+            </div>
+        </div>
+
+        <!-- 4. Live Visual Vector & Real-time Speed -->
+        <div class="box">
+            <div class="title">
+                4. Real-time Response Vector
+                <span id="vecTrackingBadge" style="font-size:10px; color:var(--muted); font-family:ui-monospace, monospace;">Hover</span>
+            </div>
+            <canvas id="vectorCanvas"></canvas>
+            <div style="display:grid; grid-template-columns: 1fr 1fr; gap:6px; margin-top:2px;">
+                <div class="t-card" style="padding:4px 6px;">
+                    <span class="t-label">Commanded Speed</span>
+                    <span class="t-val" id="vecCmdSpeed" style="font-size:12px; color:var(--accent);">0 mm/s</span>
+                </div>
+                <div class="t-card" style="padding:4px 6px;">
+                    <span class="t-label">Estimated Real Speed</span>
+                    <span class="t-val" id="vecEstSpeed" style="font-size:12px; color:var(--ok);">0 mm/s</span>
+                </div>
+            </div>
+            <div class="sub" style="display:flex; justify-content:space-between; font-size:10.5px;">
+                <span style="color:var(--accent);">■ Commanded Velocity</span>
+                <span style="color:var(--ok);">■ Measured Real Velocity</span>
+                <span id="vecTrackingRatio" style="color:var(--muted); font-family:ui-monospace, monospace;">Match: --</span>
+            </div>
+        </div>
+
+        <!-- 5. Latest Calibration Results & Response Curve -->
+        <div class="box">
+            <div class="title">5. Calibration Results &amp; Response Curve</div>
+            <div id="resultsCard" class="result-box">
+                Run a test sequence to calculate optical flow scaling, angle skew, and saturation boundaries.
+            </div>
+
+            <!-- Real-time Regression & Saturation Chart -->
+            <div id="chartContainer" style="display:none; flex-direction:column; gap:4px;">
+                <canvas id="chartCanvas"></canvas>
+                <div class="sub" style="display:flex; justify-content:space-between; font-size:10px;">
+                    <span style="color:#38bdf8;">■ X Linear Flow</span>
+                    <span style="color:#22c55e;">■ Y Linear Flow</span>
+                    <span style="color:#f59e0b;">┆ Saturation Ceiling</span>
+                </div>
+            </div>
+
+            <div class="btns">
+                <button id="btnDownloadPassCsv" disabled>Download Pass CSV</button>
+                <button id="btnCopyCpp" disabled>Copy C++ Snippet</button>
+            </div>
+        </div>
+
+        <!-- 6. Multi-Height History in LocalStorage -->
+        <div class="box">
+            <div class="title">
+                6. Multi-Height History (LocalStorage)
+                <button id="btnClearHistory" style="padding:2px 6px; font-size:10px;">Clear</button>
+            </div>
+            <div class="table-wrap">
+                <table id="historyTable">
+                    <thead>
+                        <tr>
+                            <th>Added</th>
+                            <th>Total D</th>
+                            <th>Scale X</th>
+                            <th>Scale Y</th>
+                            <th>Sat X</th>
+                            <th>Sat Y</th>
+                            <th>Skew</th>
+                            <th>Lin R²</th>
+                        </tr>
+                    </thead>
+                    <tbody id="historyTableBody">
+                        <tr><td colspan="8" style="text-align:center; color:var(--muted);">No stored passes yet.</td></tr>
+                    </tbody>
+                </table>
+            </div>
+            <div class="btns">
+                <button id="btnDownloadAllCsv" style="flex:1;">Download All Heights CSV</button>
+            </div>
+        </div>
+    </aside>
+
+    <main>
+        <button id="btnFullscreen" class="btn-fullscreen">⛶ Fullscreen</button>
+        <canvas id="c"></canvas>
+        <div id="bannerOverlay" class="overlay-banner">
+            <span id="bannerStep" class="banner-step">STEP 1 / 45</span>
+            <span id="bannerSpeed" class="banner-speed">Vx = +200 mm/s</span>
+            <div class="sub" id="bannerSub">Recording optical flow samples...</div>
+        </div>
+    </main>
+
+    <script>
+        // Storage Keys
+        const STORAGE_SETTINGS = "of_calibrator_settings_v4";
+        const STORAGE_HISTORY = "of_calibrator_history_v4";
+
+        // DOM Elements
+        const c = document.getElementById("c");
+        const ctx = c.getContext("2d");
+        const vectorCanvas = document.getElementById("vectorCanvas");
+        const vCtx = vectorCanvas.getContext("2d");
+        const chartCanvas = document.getElementById("chartCanvas");
+        const chartCtx = chartCanvas.getContext("2d");
+
+        const el = {
+            serialStatusBadge: document.getElementById("serialStatusBadge"),
+            serialStatusText: document.getElementById("serialStatusText"),
+            btnConnect: document.getElementById("btnConnect"),
+            btnDisconnect: document.getElementById("btnDisconnect"),
+            valPacketHz: document.getElementById("valPacketHz"),
+            valPacketCount: document.getElementById("valPacketCount"),
+            valFlowXY: document.getElementById("valFlowXY"),
+            valFlowQuality: document.getElementById("valFlowQuality"),
+            qualityFill: document.getElementById("qualityFill"),
+            ppi: document.getElementById("ppi"),
+            calBlock: document.getElementById("calBlock"),
+            calText: document.getElementById("calText"),
+            measuredMm: document.getElementById("measuredMm"),
+            btnCalPpi: document.getElementById("btnCalPpi"),
+
+            // Height controls
+            baseHeightMm: document.getElementById("baseHeightMm"),
+            addedHeightMm: document.getElementById("addedHeightMm"),
+            displayTotalDMm: document.getElementById("displayTotalDMm"),
+            scaleMode: document.getElementById("scaleMode"),
+            simAltRow: document.getElementById("simAltRow"),
+            simAltMm: document.getElementById("simAltMm"),
+            droneNoseDir: document.getElementById("droneNoseDir"),
+            scaleModeDesc: document.getElementById("scaleModeDesc"),
+
+            // Sweep controls
+            sweepProfile: document.getElementById("sweepProfile"),
+            customSweepBox: document.getElementById("customSweepBox"),
+            customMaxSpeed: document.getElementById("customMaxSpeed"),
+            customStepCount: document.getElementById("customStepCount"),
+            customAxes: document.getElementById("customAxes"),
+            stepDuration: document.getElementById("stepDuration"),
+            sweepProgressBar: document.getElementById("sweepProgressBar"),
+            sweepProgressText: document.getElementById("sweepProgressText"),
+            btnRunSweep: document.getElementById("btnRunSweep"),
+            btnStopSweep: document.getElementById("btnStopSweep"),
+            serialNotice: document.getElementById("serialNotice"),
+
+            // Results & History
+            resultsCard: document.getElementById("resultsCard"),
+            chartContainer: document.getElementById("chartContainer"),
+            btnDownloadPassCsv: document.getElementById("btnDownloadPassCsv"),
+            btnCopyCpp: document.getElementById("btnCopyCpp"),
+            historyTableBody: document.getElementById("historyTableBody"),
+            btnDownloadAllCsv: document.getElementById("btnDownloadAllCsv"),
+            btnClearHistory: document.getElementById("btnClearHistory"),
+
+            // Vector Scope & Real-time Speed
+            vecCmdSpeed: document.getElementById("vecCmdSpeed"),
+            vecEstSpeed: document.getElementById("vecEstSpeed"),
+            vecTrackingRatio: document.getElementById("vecTrackingRatio"),
+            vecTrackingBadge: document.getElementById("vecTrackingBadge"),
+
+            // Viewport & Overlays
+            btnFullscreen: document.getElementById("btnFullscreen"),
+            hudFps: document.getElementById("hudFps"),
+            bannerOverlay: document.getElementById("bannerOverlay"),
+            bannerStep: document.getElementById("bannerStep"),
+            bannerSpeed: document.getElementById("bannerSpeed"),
+            bannerSub: document.getElementById("bannerSub"),
+        };
+
+        // Audio Context for Beeps
+        let audioCtx = null;
+        function playTone(freq, duration = 0.1, type = "sine") {
+            try {
+                if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                if (audioCtx.state === "suspended") audioCtx.resume();
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+                gain.gain.setValueAtTime(0.12, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start();
+                osc.stop(audioCtx.currentTime + duration);
+            } catch (_) {}
+        }
+
+        // Web Serial State
+        let port = null;
+        let reader = null;
+        let serialConnected = false;
+        let keepReading = false;
+        let packetCounter = 0;
+        let lastPacketTime = 0;
+        let hzCalcPackets = 0;
+        let hzCalcLastTime = performance.now();
+        let currentHz = 0;
+
+        let lastFlowPacket = {
+            sequence: 0,
+            timestampUs: 0,
+            x: 0,
+            y: 0,
+            quality: 0,
+            receivedAt: 0
+        };
+
+        // Animation Canvas Tile Generation
+        const tileCanvas = document.createElement("canvas");
+        const tileCtx = tileCanvas.getContext("2d");
+        const TILE_CELLS = 24;
+        let lastTileKey = "";
+
+        function hash2(x, y) {
+            let n = Math.imul(x, 374761393) + Math.imul(y, 668265263);
+            n = (n ^ (n >>> 13)) >>> 0;
+            n = Math.imul(n, 1274126177) >>> 0;
+            return ((n ^ (n >>> 16)) >>> 0) / 4294967295;
+        }
+
+        function rebuildTile(grainMm, pxPerMm, contrast = 0.88) {
+            const cellPx = Math.max(2, Math.round(grainMm * pxPerMm));
+            const key = `${cellPx}|${contrast}`;
+            if (key === lastTileKey) return;
+            lastTileKey = key;
+
+            tileCanvas.width = TILE_CELLS * cellPx;
+            tileCanvas.height = TILE_CELLS * cellPx;
+
+            const base = 25;
+            const span = Math.round(230 * contrast);
+
+            for (let y = 0; y < TILE_CELLS; y++) {
+                for (let x = 0; x < TILE_CELLS; x++) {
+                    const coarse = hash2(x >> 1, y >> 1);
+                    const fine = hash2(x, y);
+                    const val = Math.round(base + span * (0.65 * coarse + 0.35 * fine));
+                    tileCtx.fillStyle = `rgb(${val},${val},${val})`;
+                    tileCtx.fillRect(x * cellPx, y * cellPx, cellPx, cellPx);
+
+                    // Multi-scale speckles for high-contrast tracking at >1000 mm/s
+                    const sx = Math.floor(hash2(x + 101, y + 307) * Math.max(1, cellPx - 2));
+                    const sy = Math.floor(hash2(x + 509, y + 701) * Math.max(1, cellPx - 2));
+                    const speck = val > 128 ? base : base + span;
+                    tileCtx.fillStyle = `rgb(${speck},${speck},${speck})`;
+                    tileCtx.fillRect(x * cellPx + sx, y * cellPx + sy, Math.max(1, Math.floor(cellPx * 0.25)), Math.max(1, Math.floor(cellPx * 0.25)));
+                }
+            }
+        }
+
+        // Animation State
+        let posMmX = 0;
+        let posMmY = 0;
+        let currentVx = 0;
+        let currentVy = 0;
+        let lastFrameTime = performance.now();
+        let fpsCounter = 0;
+        let fpsTime = performance.now();
+        let currentFps = 120;
+
+        // Automated Test Sequence State
+        let isSweeping = false;
+        let sweepStartTime = 0;
+        let sweepSteps = [];
+        let currentStepIndex = -1;
+        let stepStartTime = 0;
+        let stepDurationMs = 1000;
+        let stepSettleMs = 250;
+
+        // Recording buffer for active pass
+        let activePassData = null;
+        let completedPassResult = null;
+
+        // Step Profiles Generator
+        function generateSteps(profile) {
+            const steps = [];
+            steps.push({ name: "Zero Baseline", vx: 0, vy: 0, duration: 1.2 });
+
+            function addAxisPair(speeds, axis) {
+                // Positive direction
+                speeds.forEach(v => {
+                    const vx = axis === 'x' ? v : 0;
+                    const vy = axis === 'y' ? v : 0;
+                    const name = axis === 'x' ? `Forward +${v}` : `Right +${v}`;
+                    steps.push({ name, vx, vy });
+                });
+                steps.push({ name: `${axis === 'x' ? 'Surge' : 'Sway'}-Settle`, vx: 0, vy: 0, duration: 0.8 });
+                // Negative direction
+                speeds.forEach(v => {
+                    const vx = axis === 'x' ? -v : 0;
+                    const vy = axis === 'y' ? -v : 0;
+                    const name = axis === 'x' ? `Backward -${v}` : `Left -${v}`;
+                    steps.push({ name, vx, vy });
+                });
+            }
+
+            if (profile === "dense1000") {
+                const speeds = [25, 50, 75, 100, 150, 200, 300, 450, 600, 800, 1000];
+                addAxisPair(speeds, 'x');
+                steps.push({ name: "Axis-Transition", vx: 0, vy: 0, duration: 0.8 });
+                addAxisPair(speeds, 'y');
+            } else if (profile === "highspeed1500") {
+                const speeds = [50, 100, 200, 350, 500, 750, 1000, 1250, 1500];
+                addAxisPair(speeds, 'x');
+                steps.push({ name: "Axis-Transition", vx: 0, vy: 0, duration: 0.8 });
+                addAxisPair(speeds, 'y');
+            } else if (profile === "ultra2000") {
+                const speeds = [50, 100, 200, 400, 700, 1000, 1350, 1700, 2000];
+                addAxisPair(speeds, 'x');
+                steps.push({ name: "Axis-Transition", vx: 0, vy: 0, duration: 0.8 });
+                addAxisPair(speeds, 'y');
+            } else if (profile === "standard750") {
+                const speeds = [30, 60, 120, 200, 350, 500, 625, 750];
+                addAxisPair(speeds, 'x');
+                steps.push({ name: "Axis-Transition", vx: 0, vy: 0, duration: 0.8 });
+                addAxisPair(speeds, 'y');
+            } else if (profile === "fine300") {
+                const speeds = [10, 20, 35, 50, 75, 100, 150, 200, 300];
+                addAxisPair(speeds, 'x');
+                steps.push({ name: "Axis-Transition", vx: 0, vy: 0, duration: 0.8 });
+                addAxisPair(speeds, 'y');
+            } else if (profile === "xonly1000") {
+                const speeds = [25, 50, 75, 100, 150, 200, 300, 450, 600, 800, 1000];
+                addAxisPair(speeds, 'x');
+            } else if (profile === "yonly1000") {
+                const speeds = [25, 50, 75, 100, 150, 200, 300, 450, 600, 800, 1000];
+                addAxisPair(speeds, 'y');
+            } else if (profile === "custom") {
+                const maxSpd = Math.max(50, Math.min(3000, parseFloat(el.customMaxSpeed.value) || 1200));
+                const count = Math.max(3, Math.min(25, parseInt(el.customStepCount.value, 10) || 10));
+                const axes = el.customAxes.value;
+
+                const speeds = [];
+                const minSpd = 25;
+                for (let i = 0; i < count; i++) {
+                    const ratio = i / (count - 1);
+                    const spd = Math.round(minSpd * Math.pow(maxSpd / minSpd, ratio));
+                    if (!speeds.includes(spd)) speeds.push(spd);
+                }
+
+                if (axes === "both" || axes === "x") {
+                    addAxisPair(speeds, 'x');
+                }
+                if (axes === "both") {
+                    steps.push({ name: "Axis-Transition", vx: 0, vy: 0, duration: 0.8 });
+                }
+                if (axes === "both" || axes === "y") {
+                    addAxisPair(speeds, 'y');
+                }
+            }
+
+            steps.push({ name: "Complete / Zero", vx: 0, vy: 0, duration: 0.8 });
+            return steps;
+        }
+
+        // Web Serial Implementation
+        async function connectSerial() {
+            if (!("serial" in navigator)) {
+                alert("Web Serial API is not supported in this browser. Please use Google Chrome, Edge, or Opera.");
+                return;
+            }
+
+            try {
+                port = await navigator.serial.requestPort();
+                await port.open({ baudRate: 115200 });
+
+                serialConnected = true;
+                keepReading = true;
+                el.serialStatusBadge.className = "status-badge connected";
+                el.serialStatusText.textContent = "Connected (115200)";
+                el.btnConnect.style.display = "none";
+                el.btnDisconnect.style.display = "inline-flex";
+                if (el.serialNotice) el.serialNotice.style.display = "none";
+
+                playTone(880, 0.15);
+                readSerialStream();
+            } catch (err) {
+                console.error("Serial connection failed:", err);
+                alert("Failed to open serial port: " + err.message);
+            }
+        }
+
+        async function disconnectSerial() {
+            keepReading = false;
+            if (reader) {
+                try {
+                    await reader.cancel();
+                } catch (_) {}
+            }
+            if (port) {
+                try {
+                    await port.close();
+                } catch (_) {}
+                port = null;
+            }
+
+            serialConnected = false;
+            el.serialStatusBadge.className = "status-badge";
+            el.serialStatusText.textContent = "Disconnected";
+            el.btnConnect.style.display = "inline-flex";
+            el.btnDisconnect.style.display = "none";
+            el.valPacketHz.textContent = "0.0 Hz";
+            if (el.serialNotice) el.serialNotice.style.display = "block";
+        }
+
+        async function readSerialStream() {
+            let buffer = "";
+            const decoder = new TextDecoder();
+
+            while (port && port.readable && keepReading) {
+                try {
+                    reader = port.readable.getReader();
+                    while (true) {
+                        const { value, done } = await reader.read();
+                        if (done) break;
+                        if (value) {
+                            buffer += decoder.decode(value, { stream: true });
+                            const lines = buffer.split(/\r?\n/);
+                            buffer = lines.pop();
+                            for (const line of lines) {
+                                parseSerialLine(line);
+                            }
+                        }
+                    }
+                } catch (err) {
+                    if (keepReading) {
+                        console.warn("Stream reading hiccup:", err);
+                    }
+                } finally {
+                    if (reader) {
+                        reader.releaseLock();
+                        reader = null;
+                    }
+                }
+            }
+        }
+
+        function parseSerialLine(raw) {
+            const line = raw.trim();
+            if (!line) return;
+
+            if (line.startsWith("FLOW,")) {
+                // FLOW,1,sequence,timestamp,flow_x,flow_y,quality
+                const parts = line.split(",");
+                if (parts.length >= 7) {
+                    const seq = parseInt(parts[2], 10);
+                    const timeUs = parseInt(parts[3], 10);
+                    const fx = parseInt(parts[4], 10);
+                    const fy = parseInt(parts[5], 10);
+                    const qual = parseInt(parts[6], 10);
+
+                    onFlowPacketReceived(seq, timeUs, fx, fy, qual);
+                }
+            }
+        }
+
+        function onFlowPacketReceived(seq, timeUs, fx, fy, qual) {
+            packetCounter++;
+            hzCalcPackets++;
+
+            lastFlowPacket = {
+                sequence: seq,
+                timestampUs: timeUs,
+                x: fx,
+                y: fy,
+                quality: qual,
+                receivedAt: performance.now()
+            };
+
+            recentFlowPackets.push({ t: performance.now(), x: fx, y: fy });
+            if (recentFlowPackets.length > 12) recentFlowPackets.shift();
+
+            el.valPacketCount.textContent = packetCounter;
+            el.valFlowXY.textContent = `${fx}, ${fy}`;
+            el.valFlowQuality.textContent = `${qual} / 255`;
+            el.qualityFill.style.width = `${Math.min(100, Math.round((qual / 255) * 100))}%`;
+
+            if (qual < 60) {
+                el.qualityFill.style.background = "var(--danger)";
+            } else if (qual < 120) {
+                el.qualityFill.style.background = "var(--warn)";
+            } else {
+                el.qualityFill.style.background = "var(--ok)";
+            }
+
+            if (isSweeping && activePassData && currentStepIndex >= 0) {
+                const step = activePassData.steps[currentStepIndex];
+                if (step && step.isRecording) {
+                    const now = performance.now();
+                    step.packets.push({
+                        seq,
+                        timeUs,
+                        fx,
+                        fy,
+                        qual,
+                        t: now
+                    });
+                }
+            }
+        }
+
+        // Hz Rate Calculation
+        setInterval(() => {
+            const now = performance.now();
+            const elapsed = (now - hzCalcLastTime) / 1000;
+            if (elapsed > 0.4) {
+                currentHz = hzCalcPackets / elapsed;
+                hzCalcPackets = 0;
+                hzCalcLastTime = now;
+                el.valPacketHz.textContent = `${currentHz.toFixed(1)} Hz`;
+            }
+        }, 500);
+
+        // Height & Geometry Calculation Helpers
+        function getEffectiveGeometry() {
+            const baseMm = Math.max(1, parseFloat(el.baseHeightMm.value) || 80);
+            const addedMm = Math.max(0, parseFloat(el.addedHeightMm.value) || 0);
+            const totalDMm = baseMm + addedMm;
+            const mode = el.scaleMode.value;
+            let altMm = totalDMm;
+            if (mode === "simulated") {
+                altMm = Math.max(1, parseFloat(el.simAltMm.value) || 500);
+            }
+            return { baseMm, addedMm, totalDMm, altMm, mode };
+        }
+
+        function updateGeometryDisplay() {
+            const geo = getEffectiveGeometry();
+            el.displayTotalDMm.textContent = `${geo.totalDMm} mm (${(geo.totalDMm / 10).toFixed(1)} cm)`;
+
+            if (geo.mode === "direct") {
+                el.simAltRow.style.display = "none";
+                el.scaleModeDesc.textContent = `Screen moves at true physical 1:1 ground speed under sensor (D = ${geo.totalDMm} mm).`;
+            } else {
+                el.simAltRow.style.display = "grid";
+                el.scaleModeDesc.textContent = `Simulating flight alt h = ${geo.altMm} mm. Screen speed scaled by (${geo.totalDMm} / ${geo.altMm}) = ${(geo.totalDMm / geo.altMm).toFixed(3)}x.`;
+            }
+        }
+
+        // Settings & LocalStorage
+        function saveSettings() {
+            try {
+                localStorage.setItem(STORAGE_SETTINGS, JSON.stringify({
+                    ppi: el.ppi.value,
+                    baseHeightMm: el.baseHeightMm.value,
+                    addedHeightMm: el.addedHeightMm.value,
+                    scaleMode: el.scaleMode.value,
+                    simAltMm: el.simAltMm.value,
+                    droneNoseDir: el.droneNoseDir.value,
+                    sweepProfile: el.sweepProfile.value,
+                    customMaxSpeed: el.customMaxSpeed.value,
+                    customStepCount: el.customStepCount.value,
+                    customAxes: el.customAxes.value,
+                    stepDuration: el.stepDuration.value
+                }));
+            } catch (_) {}
+        }
+
+        function loadSettings() {
+            try {
+                const raw = localStorage.getItem(STORAGE_SETTINGS);
+                if (!raw) return;
+                const s = JSON.parse(raw);
+                if (s.ppi) el.ppi.value = s.ppi;
+                if (s.baseHeightMm) el.baseHeightMm.value = s.baseHeightMm;
+                if (s.addedHeightMm !== undefined) el.addedHeightMm.value = s.addedHeightMm;
+                if (s.scaleMode) el.scaleMode.value = s.scaleMode;
+                if (s.simAltMm) el.simAltMm.value = s.simAltMm;
+                if (s.droneNoseDir) el.droneNoseDir.value = s.droneNoseDir;
+                if (s.sweepProfile) el.sweepProfile.value = s.sweepProfile;
+                if (s.customMaxSpeed) el.customMaxSpeed.value = s.customMaxSpeed;
+                if (s.customStepCount) el.customStepCount.value = s.customStepCount;
+                if (s.customAxes) el.customAxes.value = s.customAxes;
+                if (s.stepDuration) el.stepDuration.value = s.stepDuration;
+            } catch (_) {}
+        }
+
+        loadSettings();
+        updateGeometryDisplay();
+
+        // PPI Ruler Calibration
+        el.btnCalPpi.addEventListener("click", () => {
+            const currentPpi = Math.max(20, parseFloat(el.ppi.value) || 96);
+            const targetMm = 20.0;
+            const measuredMm = Math.max(0.5, parseFloat(el.measuredMm.value) || 20);
+            const nextPpi = Math.min(600, Math.max(20, currentPpi * (targetMm / measuredMm)));
+            el.ppi.value = nextPpi.toFixed(1);
+            saveSettings();
+            updateCalBlock();
+        });
+
+        function updateCalBlock() {
+            const ppi = Math.max(20, parseFloat(el.ppi.value) || 96);
+            const pxPerMm = ppi / 25.4;
+            const targetMm = 20.0;
+            const px = targetMm * pxPerMm;
+            el.calBlock.style.width = `${px.toFixed(1)}px`;
+            el.calText.textContent = `20.0 mm = ${px.toFixed(1)} px (${ppi.toFixed(1)} PPI)`;
+        }
+
+        updateCalBlock();
+        el.ppi.addEventListener("input", updateCalBlock);
+        el.ppi.addEventListener("change", saveSettings);
+
+        // Height & Mode Listeners
+        el.baseHeightMm.addEventListener("input", () => { updateGeometryDisplay(); saveSettings(); });
+        el.addedHeightMm.addEventListener("input", () => { updateGeometryDisplay(); saveSettings(); });
+        el.scaleMode.addEventListener("change", () => { updateGeometryDisplay(); saveSettings(); });
+        el.simAltMm.addEventListener("input", () => { updateGeometryDisplay(); saveSettings(); });
+        el.droneNoseDir.addEventListener("change", saveSettings);
+
+        document.querySelectorAll(".btn-added").forEach(btn => {
+            btn.addEventListener("click", () => {
+                el.addedHeightMm.value = btn.dataset.added;
+                updateGeometryDisplay();
+                saveSettings();
+                playTone(520, 0.08);
+            });
+        });
+
+        // Sweep Profile Dropdown Change
+        function updateSweepProfileUI() {
+            const p = el.sweepProfile.value;
+            el.customSweepBox.style.display = p === "custom" ? "flex" : "none";
+        }
+        updateSweepProfileUI();
+        el.sweepProfile.addEventListener("change", () => {
+            updateSweepProfileUI();
+            saveSettings();
+        });
+
+        el.customMaxSpeed.addEventListener("change", saveSettings);
+        el.customStepCount.addEventListener("change", saveSettings);
+        el.customAxes.addEventListener("change", saveSettings);
+        el.stepDuration.addEventListener("change", saveSettings);
+
+        // Automated Test Runner
+        el.btnRunSweep.addEventListener("click", startSweep);
+        el.btnStopSweep.addEventListener("click", stopSweep);
+
+        function startSweep() {
+            if (isSweeping) return;
+            if (!serialConnected) {
+                alert("Please click 'Connect Drone USB (115200)' in Section 1 before starting the calibration test.");
+                return;
+            }
+            const profile = el.sweepProfile.value;
+            sweepSteps = generateSteps(profile);
+            const userDuration = parseFloat(el.stepDuration.value) || 1.0;
+            stepDurationMs = userDuration * 1000;
+            stepSettleMs = Math.min(250, Math.round(stepDurationMs * 0.25));
+
+            const ppi = Math.max(20, parseFloat(el.ppi.value) || 96);
+            const geo = getEffectiveGeometry();
+
+            activePassData = {
+                id: Date.now(),
+                timestamp: new Date().toISOString(),
+                ppi,
+                baseMm: geo.baseMm,
+                addedMm: geo.addedMm,
+                totalDMm: geo.totalDMm,
+                altMm: geo.altMm,
+                scaleMode: geo.mode,
+                profileName: profile,
+                steps: sweepSteps.map(s => ({
+                    name: s.name,
+                    vx: s.vx,
+                    vy: s.vy,
+                    durationMs: (s.duration || userDuration) * 1000,
+                    isRecording: false,
+                    packets: []
+                }))
+            };
+
+            isSweeping = true;
+            currentStepIndex = -1;
+            sweepStartTime = performance.now();
+
+            el.btnRunSweep.style.display = "none";
+            el.btnStopSweep.style.display = "inline-flex";
+            el.bannerOverlay.classList.add("visible");
+            el.serialStatusBadge.className = "status-badge running";
+            el.serialStatusText.textContent = "Calibrating...";
+
+            playTone(660, 0.2);
+            nextStep();
+        }
+
+        function nextStep() {
+            if (!isSweeping) return;
+            currentStepIndex++;
+
+            if (currentStepIndex >= activePassData.steps.length) {
+                finishSweep();
+                return;
+            }
+
+            const step = activePassData.steps[currentStepIndex];
+            currentVx = step.vx;
+            currentVy = step.vy;
+            stepStartTime = performance.now();
+            step.isRecording = false;
+
+            el.bannerStep.textContent = `STEP ${currentStepIndex + 1} / ${activePassData.steps.length}`;
+            el.bannerSpeed.textContent = `${step.name} mm/s`;
+            el.bannerSub.textContent = `Settling velocity...`;
+
+            playTone(step.vx !== 0 || step.vy !== 0 ? 750 : 440, 0.08);
+
+            setTimeout(() => {
+                if (isSweeping && currentStepIndex >= 0) {
+                    step.isRecording = true;
+                    el.bannerSub.textContent = `Recording flow at ${step.vx || step.vy} mm/s...`;
+                }
+            }, stepSettleMs);
+
+            setTimeout(() => {
+                if (isSweeping) {
+                    nextStep();
+                }
+            }, step.durationMs);
+        }
+
+        function stopSweep() {
+            if (!isSweeping) return;
+            isSweeping = false;
+            currentVx = 0;
+            currentVy = 0;
+            currentStepIndex = -1;
+
+            el.btnRunSweep.style.display = "inline-flex";
+            el.btnStopSweep.style.display = "none";
+            el.bannerOverlay.classList.remove("visible");
+            el.sweepProgressBar.style.width = "0%";
+            el.sweepProgressText.textContent = "Aborted";
+            el.serialStatusBadge.className = serialConnected ? "status-badge connected" : "status-badge";
+            el.serialStatusText.textContent = serialConnected ? "Connected" : "Disconnected";
+
+            playTone(330, 0.25, "sawtooth");
+        }
+
+        function finishSweep() {
+            isSweeping = false;
+            currentVx = 0;
+            currentVy = 0;
+            currentStepIndex = -1;
+
+            el.btnRunSweep.style.display = "inline-flex";
+            el.btnStopSweep.style.display = "none";
+            el.bannerOverlay.classList.remove("visible");
+            el.sweepProgressBar.style.width = "100%";
+            el.sweepProgressText.textContent = "Calibration Complete!";
+            el.serialStatusBadge.className = serialConnected ? "status-badge connected" : "status-badge";
+            el.serialStatusText.textContent = serialConnected ? "Connected" : "Disconnected";
+
+            playTone(587, 0.1);
+            setTimeout(() => playTone(880, 0.2), 120);
+
+            analyzePass(activePassData);
+        }
+
+        // Linear Regression Function
+        function linearRegression(pts) {
+            if (!pts || pts.length < 2) return { slope: 1, intercept: 0, r2: 0 };
+            let sumX = 0, sumY = 0, sumXY = 0, sumXX = 0, sumYY = 0;
+            const n = pts.length;
+            pts.forEach(p => {
+                sumX += p.x;
+                sumY += p.y;
+                sumXY += p.x * p.y;
+                sumXX += p.x * p.x;
+                sumYY += p.y * p.y;
+            });
+            const denM = (n * sumXX - sumX * sumX);
+            const slope = denM !== 0 ? (n * sumXY - sumX * sumY) / denM : 1;
+            const intercept = (sumY - slope * sumX) / n;
+            const num = (n * sumXY - sumX * sumY);
+            const den = Math.sqrt((n * sumXX - sumX * sumX) * (n * sumYY - sumY * sumY));
+            const r2 = den !== 0 ? Math.pow(num / den, 2) : 0;
+            return { slope, intercept, r2 };
+        }
+
+        // Saturation & Linear Regime Analysis
+        function isolateLinearAndSaturation(pts) {
+            if (!pts || pts.length < 3) {
+                const reg = linearRegression(pts);
+                return {
+                    linearPts: pts,
+                    satPts: [],
+                    regLinear: reg,
+                    regFull: reg,
+                    satSpeed: null,
+                    maxRate: pts.length ? Math.max(...pts.map(p => Math.abs(p.y))) : 0
+                };
+            }
+
+            // Sort points by ascending speed magnitude
+            const sorted = [...pts].sort((a, b) => Math.abs(a.x) - Math.abs(b.x));
+
+            // Start with lowest non-zero speeds (baseline)
+            const seedCount = Math.min(6, sorted.length);
+            let linearPts = sorted.slice(0, seedCount);
+            let regLinear = linearRegression(linearPts);
+            let baselineSlope = Math.abs(regLinear.slope);
+            let cutoffIndex = sorted.length;
+
+            for (let i = seedCount; i < sorted.length; i++) {
+                const pt = sorted[i];
+                const ptSlope = Math.abs(pt.y) / Math.max(1, Math.abs(pt.x));
+                const trialPts = [...linearPts, pt];
+                const trialReg = linearRegression(trialPts);
+
+                // Check for saturation decay: slope falls off by >25% or R2 takes a sharp dive
+                if (ptSlope < baselineSlope * 0.72 || (trialReg.r2 < 0.97 && trialReg.r2 < regLinear.r2 - 0.025)) {
+                    cutoffIndex = i;
+                    break;
+                } else {
+                    linearPts.push(pt);
+                    regLinear = trialReg;
+                    baselineSlope = (baselineSlope + ptSlope) / 2;
+                }
+            }
+
+            const satPts = sorted.slice(cutoffIndex);
+            const regFull = linearRegression(sorted);
+            const satSpeed = satPts.length > 0 ? Math.abs(satPts[0].x) : null;
+            const maxRate = Math.max(0, ...pts.map(p => Math.abs(p.y)));
+
+            return {
+                linearPts,
+                satPts,
+                regLinear,
+                regFull,
+                satSpeed,
+                maxRate
+            };
+        }
+
+        // Calibration Mathematics & Regression Engine
+        function analyzePass(passData) {
+            const stepResults = [];
+            const xPoints = []; // { x: vx, y: rateX }
+            const yPoints = []; // { x: vy, y: rateY }
+            const xCrossPoints = []; // { x: vx, y: rateY }
+            const yCrossPoints = []; // { x: vy, y: rateX }
+
+            let totalPackets = 0;
+            let sumQuality = 0;
+
+            passData.steps.forEach(step => {
+                const count = step.packets.length;
+                totalPackets += count;
+
+                if (count > 2) {
+                    const dt = (step.packets[count - 1].t - step.packets[0].t) / 1000;
+                    if (dt > 0.15) {
+                        const sumX = step.packets.reduce((a, b) => a + b.fx, 0);
+                        const sumY = step.packets.reduce((a, b) => a + b.fy, 0);
+                        const qual = step.packets.reduce((a, b) => a + b.qual, 0) / count;
+                        sumQuality += qual * count;
+
+                        const rateX = sumX / dt;
+                        const rateY = sumY / dt;
+
+                        stepResults.push({
+                            name: step.name,
+                            cmdVx: step.vx,
+                            cmdVy: step.vy,
+                            dt,
+                            count,
+                            meanQual: qual,
+                            rateX,
+                            rateY,
+                            saturated: false
+                        });
+
+                        if (Math.abs(step.vx) > 0 && step.vy === 0) {
+                            const magX = (step.vx > 0 ? 1 : -1) * Math.hypot(rateX, rateY);
+                            xPoints.push({ x: step.vx, y: magX, rawX: rateX, rawY: rateY });
+                            xCrossPoints.push({ x: step.vx, y: rateY });
+                        }
+                        if (Math.abs(step.vy) > 0 && step.vx === 0) {
+                            const magY = (step.vy > 0 ? 1 : -1) * Math.hypot(rateX, rateY);
+                            yPoints.push({ x: step.vy, y: magY, rawX: rateX, rawY: rateY });
+                            yCrossPoints.push({ x: step.vy, y: rateX });
+                        }
+                    }
+                }
+            });
+
+            if (totalPackets === 0) {
+                alert("Calibration pass completed, but 0 optical flow packets were received from the drone.\n\nPlease ensure 'USE_FLOW_DIAGNOSTICS' is enabled and 'Connect Drone USB (115200)' is connected.");
+                return;
+            }
+
+            // Isolate Linear Regime vs Saturation using rotation-invariant vector magnitudes
+            const fitX = isolateLinearAndSaturation(xPoints);
+            const fitY = isolateLinearAndSaturation(yPoints);
+
+            // Mark saturated steps
+            if (fitX.satSpeed) {
+                stepResults.forEach(s => {
+                    if (s.cmdVy === 0 && Math.abs(s.cmdVx) >= fitX.satSpeed) s.saturated = true;
+                });
+            }
+            if (fitY.satSpeed) {
+                stepResults.forEach(s => {
+                    if (s.cmdVx === 0 && Math.abs(s.cmdVy) >= fitY.satSpeed) s.saturated = true;
+                });
+            }
+
+            // Linear Scale Factors (rotation-invariant vector magnitude slopes)
+            const scaleX = Math.abs(fitX.regLinear.slope);
+            const scaleY = Math.abs(fitY.regLinear.slope);
+            const scaleRatio = scaleY > 0 ? (scaleX / scaleY) : 1.0;
+
+            // Compute mounting skew angle from linear vector angles
+            let sumThetaX = 0, countThetaX = 0;
+            fitX.linearPts.forEach(p => {
+                if (p.x !== 0 && (p.rawX !== undefined || p.rawY !== undefined)) {
+                    const ang = Math.atan2(p.x > 0 ? p.rawY : -p.rawY, p.x > 0 ? p.rawX : -p.rawX);
+                    sumThetaX += ang;
+                    countThetaX++;
+                }
+            });
+
+            let sumThetaY = 0, countThetaY = 0;
+            fitY.linearPts.forEach(p => {
+                if (p.x !== 0 && (p.rawX !== undefined || p.rawY !== undefined)) {
+                    // Y motion: angle rotated 90 deg: atan2(-rawX, rawY)
+                    const ang = Math.atan2(p.x > 0 ? -p.rawX : p.rawX, p.x > 0 ? p.rawY : -p.rawY);
+                    sumThetaY += ang;
+                    countThetaY++;
+                }
+            });
+
+            const meanThetaX = countThetaX > 0 ? (sumThetaX / countThetaX) : 0;
+            const meanThetaY = countThetaY > 0 ? (sumThetaY / countThetaY) : meanThetaX;
+            const meanThetaRad = (meanThetaX + meanThetaY) / 2;
+            const meanThetaDeg = meanThetaRad * (180 / Math.PI);
+            const angleT = Math.round(((meanThetaDeg % 360 + 360) % 360) * (65536 / 360)) & 0xFFFF;
+
+            const flipX = Math.cos(meanThetaRad) < -0.5 || Math.sin(meanThetaRad) > 0.5;
+            const flipY = Math.cos(meanThetaRad) < -0.5 || Math.sin(meanThetaRad) < -0.5;
+
+            const avgQual = totalPackets > 0 ? (sumQuality / totalPackets) : 0;
+            const maxTestedSpeed = Math.max(0, ...passData.steps.map(s => Math.max(Math.abs(s.vx), Math.abs(s.vy))));
+
+            completedPassResult = {
+                id: passData.id,
+                timestamp: passData.timestamp,
+                baseMm: passData.baseMm,
+                addedMm: passData.addedMm,
+                totalDMm: passData.totalDMm,
+                altMm: passData.altMm,
+                scaleMode: passData.scaleMode,
+                profileName: passData.profileName,
+                maxTestedSpeed,
+
+                // Linear parameters
+                scaleX: parseFloat(scaleX.toFixed(4)),
+                scaleY: parseFloat(scaleY.toFixed(4)),
+                scaleRatio: parseFloat(scaleRatio.toFixed(3)),
+                r2X: parseFloat(fitX.regLinear.r2.toFixed(3)),
+                r2Y: parseFloat(fitY.regLinear.r2.toFixed(3)),
+
+                // Saturation boundaries
+                satSpeedX: fitX.satSpeed,
+                satSpeedY: fitY.satSpeed,
+                maxRateX: fitX.maxRate,
+                maxRateY: fitY.maxRate,
+                fullR2X: parseFloat(fitX.regFull.r2.toFixed(3)),
+                fullR2Y: parseFloat(fitY.regFull.r2.toFixed(3)),
+
+                // Alignment
+                skewDeg: parseFloat(meanThetaDeg.toFixed(2)),
+                skewAngleT: angleT,
+                flipX,
+                flipY,
+                avgQuality: Math.round(avgQual),
+                totalPackets,
+                stepResults,
+                xPoints,
+                yPoints,
+                fitX,
+                fitY
+            };
+
+            const r = completedPassResult;
+
+            // Render Results Card
+            const satBadgeX = r.satSpeedX ? `<span class="tag-sat">Sat @ ±${r.satSpeedX} mm/s</span>` : `<span style="color:var(--ok);">Linear to ±${r.maxTestedSpeed} mm/s</span>`;
+            const satBadgeY = r.satSpeedY ? `<span class="tag-sat">Sat @ ±${r.satSpeedY} mm/s</span>` : `<span style="color:var(--ok);">Linear to ±${r.maxTestedSpeed} mm/s</span>`;
+
+            el.resultsCard.innerHTML = `
+                <div><strong>Height Setup:</strong> Added: <span class="hl">+${r.addedMm} mm</span> (Total D: <strong>${r.totalDMm} mm</strong>, Base: ${r.baseMm} mm)</div>
+                <div><strong>Linear Scale Factor:</strong> X: <span class="hl">${r.scaleX}</span> | Y: <span class="hl">${r.scaleY}</span> (Ratio: <span class="hl">${r.scaleRatio}</span>)</div>
+                <div><strong>Linearity (R²):</strong> X: <span class="hl">${r.r2X}</span> | Y: <span class="hl">${r.r2Y}</span> ${r.satSpeedY ? `<span style="color:var(--muted); font-size:10px;">(Full R²: ${r.fullR2X} / ${r.fullR2Y})</span>` : ''}</div>
+                <div><strong>Speed Limits:</strong> X: ${satBadgeX} | Y: ${satBadgeY}</div>
+                <div><strong>Peak Flow Ceiling:</strong> X: <strong>${Math.round(r.maxRateX)}</strong> cps | Y: <strong>${Math.round(r.maxRateY)}</strong> cps</div>
+                <div><strong>Angle Skew:</strong> <span class="hl">${r.skewDeg}°</span> (angle_t: <strong>${r.skewAngleT}</strong>) | FlipX: <strong>${r.flipX}</strong>, FlipY: <strong>${r.flipY}</strong></div>
+                <div><strong>Quality / Packets:</strong> ${r.avgQuality}/255 avg (${r.totalPackets} pkts)</div>
+            `;
+
+            el.btnDownloadPassCsv.disabled = false;
+            el.btnCopyCpp.disabled = false;
+
+            // Draw Scatter & Saturation Curve
+            drawResponseCurve(r);
+
+            // Save to LocalStorage pass history
+            savePassToHistory(r);
+        }
+
+        // Draw Response Curve Chart
+        function drawResponseCurve(r) {
+            el.chartContainer.style.display = "flex";
+            const w = chartCanvas.width = chartCanvas.clientWidth;
+            const h = chartCanvas.height = chartCanvas.clientHeight;
+            chartCtx.clearRect(0, 0, w, h);
+
+            const pad = 24;
+            const cw = w - pad * 2;
+            const ch = h - pad * 2;
+
+            const maxCmdSpeed = Math.max(100, ...r.xPoints.map(p => Math.abs(p.x)), ...r.yPoints.map(p => Math.abs(p.x)));
+            const maxFlowRate = Math.max(100, ...r.xPoints.map(p => Math.abs(p.y)), ...r.yPoints.map(p => Math.abs(p.y)));
+
+            const toScreenX = (val) => pad + ((val + maxCmdSpeed) / (2 * maxCmdSpeed)) * cw;
+            const toScreenY = (val) => pad + ch - ((val + maxFlowRate) / (2 * maxFlowRate)) * ch;
+
+            // Axes
+            chartCtx.strokeStyle = "#374151";
+            chartCtx.lineWidth = 1;
+            chartCtx.beginPath();
+            chartCtx.moveTo(pad, toScreenY(0));
+            chartCtx.lineTo(pad + cw, toScreenY(0));
+            chartCtx.moveTo(toScreenX(0), pad);
+            chartCtx.lineTo(toScreenX(0), pad + ch);
+            chartCtx.stroke();
+
+            // Saturation Vertical Limits (Orange Dashed)
+            function drawSatLine(satSpd) {
+                if (!satSpd) return;
+                chartCtx.strokeStyle = "rgba(245, 158, 11, 0.75)";
+                chartCtx.setLineDash([3, 3]);
+                chartCtx.beginPath();
+                chartCtx.moveTo(toScreenX(satSpd), pad);
+                chartCtx.lineTo(toScreenX(satSpd), pad + ch);
+                chartCtx.moveTo(toScreenX(-satSpd), pad);
+                chartCtx.lineTo(toScreenX(-satSpd), pad + ch);
+                chartCtx.stroke();
+                chartCtx.setLineDash([]);
+            }
+            drawSatLine(r.satSpeedX);
+            drawSatLine(r.satSpeedY);
+
+            // Regression Line for X
+            chartCtx.strokeStyle = "rgba(56, 189, 248, 0.5)";
+            chartCtx.lineWidth = 1.5;
+            chartCtx.beginPath();
+            chartCtx.moveTo(toScreenX(-maxCmdSpeed), toScreenY(-maxCmdSpeed * r.fitX.regLinear.slope));
+            chartCtx.lineTo(toScreenX(maxCmdSpeed), toScreenY(maxCmdSpeed * r.fitX.regLinear.slope));
+            chartCtx.stroke();
+
+            // Regression Line for Y
+            chartCtx.strokeStyle = "rgba(34, 197, 94, 0.5)";
+            chartCtx.lineWidth = 1.5;
+            chartCtx.beginPath();
+            chartCtx.moveTo(toScreenX(-maxCmdSpeed), toScreenY(-maxCmdSpeed * r.fitY.regLinear.slope));
+            chartCtx.lineTo(toScreenX(maxCmdSpeed), toScreenY(maxCmdSpeed * r.fitY.regLinear.slope));
+            chartCtx.stroke();
+
+            // Data Points for X (Blue)
+            r.xPoints.forEach(p => {
+                const isSat = r.satSpeedX && Math.abs(p.x) >= r.satSpeedX;
+                chartCtx.fillStyle = isSat ? "#f59e0b" : "#38bdf8";
+                chartCtx.beginPath();
+                chartCtx.arc(toScreenX(p.x), toScreenY(p.y), isSat ? 3 : 2.5, 0, Math.PI * 2);
+                chartCtx.fill();
+            });
+
+            // Data Points for Y (Green)
+            r.yPoints.forEach(p => {
+                const isSat = r.satSpeedY && Math.abs(p.x) >= r.satSpeedY;
+                chartCtx.fillStyle = isSat ? "#f59e0b" : "#22c55e";
+                chartCtx.beginPath();
+                chartCtx.arc(toScreenX(p.x), toScreenY(p.y), isSat ? 3 : 2.5, 0, Math.PI * 2);
+                chartCtx.fill();
+            });
+        }
+
+        // LocalStorage History
+        function loadHistory() {
+            try {
+                const raw = localStorage.getItem(STORAGE_HISTORY);
+                const list = raw ? JSON.parse(raw) : [];
+                return list.filter(item => item && item.totalPackets && item.totalPackets > 0);
+            } catch (_) {
+                return [];
+            }
+        }
+
+        function savePassToHistory(pass) {
+            const list = loadHistory();
+            const summary = {
+                id: pass.id,
+                timestamp: pass.timestamp,
+                baseMm: pass.baseMm,
+                addedMm: pass.addedMm,
+                totalDMm: pass.totalDMm,
+                altMm: pass.altMm,
+                scaleX: pass.scaleX,
+                scaleY: pass.scaleY,
+                scaleRatio: pass.scaleRatio,
+                satSpeedX: pass.satSpeedX || "Linear",
+                satSpeedY: pass.satSpeedY || "Linear",
+                maxRateX: Math.round(pass.maxRateX),
+                maxRateY: Math.round(pass.maxRateY),
+                skewDeg: pass.skewDeg,
+                skewAngleT: pass.skewAngleT,
+                flipX: pass.flipX,
+                flipY: pass.flipY,
+                r2X: pass.r2X,
+                r2Y: pass.r2Y,
+                fullR2X: pass.fullR2X,
+                fullR2Y: pass.fullR2Y,
+                avgQuality: pass.avgQuality,
+                totalPackets: pass.totalPackets
+            };
+            list.push(summary);
+            localStorage.setItem(STORAGE_HISTORY, JSON.stringify(list));
+            renderHistoryTable();
+        }
+
+        function renderHistoryTable() {
+            const list = loadHistory();
+            if (list.length === 0) {
+                el.historyTableBody.innerHTML = `<tr><td colspan="8" style="text-align:center; color:var(--muted);">No stored passes yet.</td></tr>`;
+                return;
+            }
+
+            el.historyTableBody.innerHTML = list.map(item => `
+                <tr>
+                    <td><strong>+${item.addedMm}</strong></td>
+                    <td>${item.totalDMm} mm</td>
+                    <td><strong style="color:var(--accent);">${item.scaleX}</strong></td>
+                    <td><strong style="color:var(--ok);">${item.scaleY}</strong></td>
+                    <td>${item.satSpeedX === "Linear" ? "Linear" : "±" + item.satSpeedX}</td>
+                    <td>${item.satSpeedY === "Linear" ? "Linear" : "±" + item.satSpeedY}</td>
+                    <td>${item.skewDeg}°</td>
+                    <td>${item.r2X} / ${item.r2Y}</td>
+                </tr>
+            `).join("");
+        }
+
+        renderHistoryTable();
+
+        el.btnClearHistory.addEventListener("click", () => {
+            if (confirm("Clear all accumulated calibration pass history in LocalStorage?")) {
+                localStorage.removeItem(STORAGE_HISTORY);
+                renderHistoryTable();
+            }
+        });
+
+        // Copy C++ snippet
+        el.btnCopyCpp.addEventListener("click", () => {
+            if (!completedPassResult) return;
+            const r = completedPassResult;
+            const cpp = `// Optical Flow Calibration: D = ${r.totalDMm}mm (Base: ${r.baseMm}mm, Added: +${r.addedMm}mm)
+// Skew Angle: ${r.skewDeg} deg, FlipX: ${r.flipX}, FlipY: ${r.flipY}
+// Linear Scale: X: ${r.scaleX}, Y: ${r.scaleY} (Ratio: ${r.scaleRatio})
+// Speed Limits: X: ${r.satSpeedX ? '±' + r.satSpeedX + ' mm/s' : 'Linear'}, Y: ${r.satSpeedY ? '±' + r.satSpeedY + ' mm/s' : 'Linear'}
+CalibratedFlowEstimator.SetFlip(${r.flipX}, ${r.flipY});
+CalibratedFlowEstimator.SetRotation(${r.skewAngleT}); // angle_t (${r.skewDeg}° skew)`;
+
+            navigator.clipboard.writeText(cpp).then(() => {
+                const old = el.btnCopyCpp.textContent;
+                el.btnCopyCpp.textContent = "✓ Copied!";
+                setTimeout(() => el.btnCopyCpp.textContent = old, 1500);
+            });
+        });
+
+        // CSV Export Functions
+        el.btnDownloadPassCsv.addEventListener("click", () => {
+            if (!completedPassResult) return;
+            const r = completedPassResult;
+
+            let csv = "Step,Command_Vx_mm_s,Command_Vy_mm_s,Duration_s,Packet_Count,Mean_Quality,Flow_Rate_X_cps,Flow_Rate_Y_cps,Counts_per_mm_X,Counts_per_mm_Y,Status\n";
+            r.stepResults.forEach(s => {
+                const kx = s.cmdVx !== 0 ? (s.rateX / s.cmdVx).toFixed(4) : "0.0";
+                const ky = s.cmdVy !== 0 ? (s.rateY / s.cmdVy).toFixed(4) : "0.0";
+                const status = s.saturated ? "SATURATED" : "LINEAR";
+                csv += `"${s.name}",${s.cmdVx},${s.cmdVy},${s.dt.toFixed(3)},${s.count},${s.meanQual.toFixed(1)},${s.rateX.toFixed(2)},${s.rateY.toFixed(2)},${kx},${ky},${status}\n`;
+            });
+
+            csv += `\n# CALIBRATION & HARD POINT SUMMARY\n`;
+            csv += `Baseline_Height_mm,${r.baseMm}\n`;
+            csv += `Added_Spacer_Height_mm,${r.addedMm}\n`;
+            csv += `Total_Optical_Distance_D_mm,${r.totalDMm}\n`;
+            csv += `Simulated_Altitude_h_mm,${r.altMm}\n`;
+            csv += `Linear_Scale_X,${r.scaleX}\n`;
+            csv += `Linear_Scale_Y,${r.scaleY}\n`;
+            csv += `Scale_Ratio_X_over_Y,${r.scaleRatio}\n`;
+            csv += `Linear_R2_X,${r.r2X}\n`;
+            csv += `Linear_R2_Y,${r.r2Y}\n`;
+            csv += `Saturation_Speed_Limit_X_mm_s,${r.satSpeedX || "None_Linear"}\n`;
+            csv += `Saturation_Speed_Limit_Y_mm_s,${r.satSpeedY || "None_Linear"}\n`;
+            csv += `Max_Flow_Rate_X_cps,${Math.round(r.maxRateX)}\n`;
+            csv += `Max_Flow_Rate_Y_cps,${Math.round(r.maxRateY)}\n`;
+            csv += `Full_Sweep_R2_X,${r.fullR2X}\n`;
+            csv += `Full_Sweep_R2_Y,${r.fullR2Y}\n`;
+            csv += `Skew_Angle_deg,${r.skewDeg}\n`;
+            csv += `Skew_Angle_t,${r.skewAngleT}\n`;
+            csv += `Flip_X,${r.flipX}\n`;
+            csv += `Flip_Y,${r.flipY}\n`;
+            csv += `Mean_Quality,${r.avgQuality}\n`;
+            csv += `Total_Packets,${r.totalPackets}\n`;
+
+            downloadBlob(csv, `optical_flow_pass_d_${r.totalDMm}mm_added_${r.addedMm}mm_${Date.now()}.csv`);
+        });
+
+        el.btnDownloadAllCsv.addEventListener("click", () => {
+            const list = loadHistory();
+            if (list.length === 0) {
+                alert("No pass history available to export yet.");
+                return;
+            }
+
+            let csv = "Timestamp,Base_Height_mm,Added_Height_mm,Total_Distance_D_mm,Linear_Scale_X,Linear_Scale_Y,Scale_Ratio,Linear_R2_X,Linear_R2_Y,Sat_Speed_X_mm_s,Sat_Speed_Y_mm_s,Max_Flow_X_cps,Max_Flow_Y_cps,Full_R2_X,Full_R2_Y,Skew_Deg,Skew_Angle_t,Flip_X,Flip_Y,Mean_Quality,Total_Packets\n";
+            list.forEach(item => {
+                csv += `${item.timestamp},${item.baseMm},${item.addedMm},${item.totalDMm},${item.scaleX},${item.scaleY},${item.scaleRatio},${item.r2X},${item.r2Y},${item.satSpeedX},${item.satSpeedY},${item.maxRateX},${item.maxRateY},${item.fullR2X},${item.fullR2Y},${item.skewDeg},${item.skewAngleT},${item.flipX},${item.flipY},${item.avgQuality},${item.totalPackets}\n`;
+            });
+
+            downloadBlob(csv, `optical_flow_multi_height_history_${Date.now()}.csv`);
+        });
+
+        function downloadBlob(content, filename) {
+            const blob = new Blob([content], { type: "text/csv;charset=utf-8;" });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        }
+
+        // Fullscreen Toggle
+        el.btnFullscreen.addEventListener("click", () => {
+            if (!document.fullscreenElement) {
+                document.documentElement.requestFullscreen().catch(() => {});
+            } else {
+                document.exitFullscreen().catch(() => {});
+            }
+        });
+
+        // Connection UI Buttons
+        el.btnConnect.addEventListener("click", connectSerial);
+        el.btnDisconnect.addEventListener("click", disconnectSerial);
+
+        // Vector Canvas Drawer & Real-time Speed Radar
+        const recentFlowPackets = [];
+        const measuredTrail = [];
+
+        function drawVectorIndicator() {
+            const w = vectorCanvas.width = vectorCanvas.clientWidth;
+            const h = vectorCanvas.height = vectorCanvas.clientHeight;
+            vCtx.clearRect(0, 0, w, h);
+
+            const cx = w * 0.5;
+            const cy = h * 0.5;
+
+            // Geometry & Calibration constant
+            const geo = getEffectiveGeometry();
+            const focalConst = 249.0;
+            const scaleFactor = completedPassResult ? completedPassResult.scaleX : (focalConst / Math.max(1, geo.totalDMm));
+
+            // Instantaneous Flow Rate estimation from recent packets
+            let flowRateX = 0, flowRateY = 0;
+            if (recentFlowPackets.length >= 2) {
+                const dt = Math.max(0.02, (recentFlowPackets[recentFlowPackets.length - 1].t - recentFlowPackets[0].t) / 1000);
+                const sumX = recentFlowPackets.reduce((a, b) => a + b.x, 0);
+                const sumY = recentFlowPackets.reduce((a, b) => a + b.y, 0);
+                flowRateX = sumX / dt;
+                flowRateY = sumY / dt;
+            } else if (lastFlowPacket.receivedAt > performance.now() - 350) {
+                flowRateX = lastFlowPacket.x * 50;
+                flowRateY = lastFlowPacket.y * 50;
+            }
+
+            const flowMagCps = Math.hypot(flowRateX, flowRateY);
+            const estRealSpeed = flowMagCps / Math.max(0.01, scaleFactor); // mm/s
+            const cmdSpeed = Math.hypot(currentVx, currentVy); // mm/s
+
+            // Transform sensor flow to drone airframe velocity
+            // (When nose points Down, sensor rotated 90 deg: -Y flow = Forward, +X flow = Right)
+            const droneMeasVx = -flowRateY / Math.max(0.01, scaleFactor); // Forward mm/s
+            const droneMeasVy = flowRateX / Math.max(0.01, scaleFactor);  // Right mm/s
+
+            // Radar Scope Range Scale
+            const maxDisplaySpeed = Math.max(600, Math.ceil((Math.max(cmdSpeed, estRealSpeed) + 120) / 250) * 250);
+            const maxRadius = Math.min(cx - 32, cy - 20);
+            const pxPerMmS = maxRadius / maxDisplaySpeed;
+
+            // Draw Radar Concentric Rings
+            vCtx.lineWidth = 1;
+            [0.25, 0.5, 0.75, 1.0].forEach(ratio => {
+                const r = maxRadius * ratio;
+                const spd = Math.round(maxDisplaySpeed * ratio);
+                vCtx.strokeStyle = ratio === 1.0 ? "#334155" : "#1e293b";
+                vCtx.beginPath();
+                vCtx.arc(cx, cy, r, 0, Math.PI * 2);
+                vCtx.stroke();
+
+                // Ring speed label
+                vCtx.fillStyle = "#475569";
+                vCtx.font = "9px ui-monospace, monospace";
+                vCtx.textAlign = "center";
+                vCtx.fillText(`${spd}`, cx, cy - r + 9);
+            });
+
+            // Reticle Crosshairs
+            vCtx.strokeStyle = "#293548";
+            vCtx.beginPath();
+            vCtx.moveTo(cx - maxRadius, cy);
+            vCtx.lineTo(cx + maxRadius, cy);
+            vCtx.moveTo(cx, cy - maxRadius);
+            vCtx.lineTo(cx, cy + maxRadius);
+            vCtx.stroke();
+
+            // Airframe Direction Labels on Reticle
+            vCtx.fillStyle = "#64748b";
+            vCtx.font = "bold 9px ui-monospace, monospace";
+            vCtx.textAlign = "center";
+            vCtx.fillText("FWD ▲", cx, cy - maxRadius - 6);
+            vCtx.fillText("AFT ▼", cx, cy + maxRadius + 12);
+            vCtx.textAlign = "right";
+            vCtx.fillText("◀ PORT", cx - maxRadius - 6, cy + 3);
+            vCtx.textAlign = "left";
+            vCtx.fillText("STBD ▶", cx + maxRadius + 6, cy + 3);
+
+            // Response Breadcrumb Trail
+            const mPx = cx + (droneMeasVy * pxPerMmS);
+            const mPy = cy - (droneMeasVx * pxPerMmS);
+
+            if (estRealSpeed > 5) {
+                measuredTrail.push({ x: mPx, y: mPy });
+                if (measuredTrail.length > 15) measuredTrail.shift();
+            } else {
+                measuredTrail.shift();
+            }
+
+            measuredTrail.forEach((pt, idx) => {
+                const alpha = (idx + 1) / measuredTrail.length * 0.4;
+                vCtx.fillStyle = `rgba(34, 197, 94, ${alpha})`;
+                vCtx.beginPath();
+                vCtx.arc(pt.x, pt.y, 2, 0, Math.PI * 2);
+                vCtx.fill();
+            });
+
+            // Arrow Drawer Helper
+            function drawScopeArrow(fromX, fromY, toX, toY, color, width, headSize = 8) {
+                const dx = toX - fromX;
+                const dy = toY - fromY;
+                const dist = Math.hypot(dx, dy);
+                if (dist < 2) return;
+
+                vCtx.strokeStyle = color;
+                vCtx.fillStyle = color;
+                vCtx.lineWidth = width;
+
+                vCtx.beginPath();
+                vCtx.moveTo(fromX, fromY);
+                vCtx.lineTo(toX, toY);
+                vCtx.stroke();
+
+                const angle = Math.atan2(dy, dx);
+                vCtx.beginPath();
+                vCtx.moveTo(toX, toY);
+                vCtx.lineTo(toX - headSize * Math.cos(angle - Math.PI / 6), toY - headSize * Math.sin(angle - Math.PI / 6));
+                vCtx.lineTo(toX - headSize * Math.cos(angle + Math.PI / 6), toY - headSize * Math.sin(angle + Math.PI / 6));
+                vCtx.closePath();
+                vCtx.fill();
+            }
+
+            // Draw Commanded Vector (Cyan / Blue: #38bdf8)
+            const cPx = cx + (currentVy * pxPerMmS);
+            const cPy = cy - (currentVx * pxPerMmS);
+            if (cmdSpeed > 2) {
+                drawScopeArrow(cx, cy, cPx, cPy, "rgba(56, 189, 248, 0.9)", 2.5, 9);
+            }
+
+            // Draw Measured Real Flow Vector (Bright Green: #22c55e)
+            if (estRealSpeed > 2) {
+                drawScopeArrow(cx, cy, mPx, mPy, "rgba(34, 197, 94, 0.95)", 2.5, 9);
+            }
+
+            // Center Origin Dot
+            vCtx.fillStyle = "#94a3b8";
+            vCtx.beginPath();
+            vCtx.arc(cx, cy, 3, 0, Math.PI * 2);
+            vCtx.fill();
+
+            // Update Real-Time Live Speed Stats in Sidebar
+            if (el.vecCmdSpeed) {
+                el.vecCmdSpeed.textContent = `${Math.round(cmdSpeed)} mm/s`;
+            }
+            if (el.vecEstSpeed) {
+                el.vecEstSpeed.textContent = `${Math.round(estRealSpeed)} mm/s (${Math.round(flowMagCps)} cps)`;
+            }
+            if (el.vecTrackingRatio && el.vecTrackingBadge) {
+                if (cmdSpeed > 20) {
+                    const ratio = estRealSpeed / cmdSpeed;
+                    const pct = Math.round(ratio * 100);
+                    el.vecTrackingRatio.textContent = `Match: ${pct}%`;
+                    if (ratio >= 0.88 && ratio <= 1.15) {
+                        el.vecTrackingBadge.textContent = `✓ Locked (${pct}%)`;
+                        el.vecTrackingBadge.style.color = "var(--ok)";
+                    } else if (ratio < 0.75) {
+                        el.vecTrackingBadge.textContent = `⚠ Saturation Ceiling`;
+                        el.vecTrackingBadge.style.color = "var(--warn)";
+                    } else {
+                        el.vecTrackingBadge.textContent = `Tracking (${pct}%)`;
+                        el.vecTrackingBadge.style.color = "var(--accent)";
+                    }
+                } else {
+                    el.vecTrackingRatio.textContent = "Match: --";
+                    el.vecTrackingBadge.textContent = estRealSpeed < 10 ? "Hover (Still)" : `Drift: ${Math.round(estRealSpeed)} mm/s`;
+                    el.vecTrackingBadge.style.color = "var(--muted)";
+                }
+            }
+        }
+
+        // Main Rendering Loop (120Hz Animation)
+        function resize() {
+            const r = c.parentElement.getBoundingClientRect();
+            const dpr = window.devicePixelRatio || 1;
+            c.width = Math.max(1, Math.floor(r.width * dpr));
+            c.height = Math.max(1, Math.floor(r.height * dpr));
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+
+        function wrap(v, m) {
+            return ((v % m) + m) % m;
+        }
+
+        function render(now) {
+            const dt = Math.min(0.05, Math.max(0.001, (now - lastFrameTime) / 1000));
+            lastFrameTime = now;
+
+            // FPS Counter
+            fpsCounter++;
+            if (now - fpsTime >= 500) {
+                currentFps = (fpsCounter * 1000) / (now - fpsTime);
+                fpsCounter = 0;
+                fpsTime = now;
+                el.hudFps.textContent = `${Math.round(currentFps)} FPS`;
+            }
+
+            const ppi = Math.max(20, parseFloat(el.ppi.value) || 96);
+            const pxPerMm = ppi / 25.4;
+            const geo = getEffectiveGeometry();
+
+            // Transform Drone Body Velocity (Vx = Forward, Vy = Right) to Screen Motion (vScrX, vScrY)
+            // When drone flies Forward, ground moves towards Tail!
+            const noseDir = el.droneNoseDir ? el.droneNoseDir.value : "down";
+            let vGroundScrX = 0, vGroundScrY = 0;
+
+            if (noseDir === "down") {
+                // Nose points down (+Y). Tail is up (-Y). Port is right (+X). Starboard is left (-X).
+                // Drone forward motion (Vx > 0) -> ground moves towards Tail (Up / -Y)
+                // Drone right motion (Vy > 0) -> ground moves towards Port (Left / -X)
+                vGroundScrY = -currentVx;
+                vGroundScrX = -currentVy;
+            } else if (noseDir === "up") {
+                // Nose points up (-Y). Tail is down (+Y). Port is left (-X). Starboard is right (+X).
+                vGroundScrY = currentVx;
+                vGroundScrX = -currentVy;
+            } else if (noseDir === "right") {
+                // Nose points right (+X). Tail is left (-X).
+                vGroundScrX = -currentVx;
+                vGroundScrY = -currentVy;
+            } else if (noseDir === "left") {
+                // Nose points left (-X). Tail is right (+X).
+                vGroundScrX = currentVx;
+                vGroundScrY = currentVy;
+            }
+
+            const vScrX = vGroundScrX * (geo.totalDMm / geo.altMm);
+            const vScrY = vGroundScrY * (geo.totalDMm / geo.altMm);
+
+            posMmX += vScrX * dt;
+            posMmY += vScrY * dt;
+
+            rebuildTile(14, pxPerMm, 0.88);
+
+            const r = c.parentElement.getBoundingClientRect();
+            const w = r.width;
+            const h = r.height;
+
+            const tw = tileCanvas.width;
+            const th = tileCanvas.height;
+
+            if (tw > 0 && th > 0) {
+                const ox = wrap(posMmX * pxPerMm, tw);
+                const oy = wrap(posMmY * pxPerMm, th);
+                for (let y = -th + oy; y < h; y += th) {
+                    for (let x = -tw + ox; x < w; x += tw) {
+                        ctx.drawImage(tileCanvas, x, y);
+                    }
+                }
+            }
+
+            const cx = w * 0.5;
+            const cy = h * 0.5;
+
+            // Crosshairs
+            ctx.strokeStyle = "rgba(56, 189, 248, 0.5)";
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(cx - 35, cy);
+            ctx.lineTo(cx + 35, cy);
+            ctx.moveTo(cx, cy - 35);
+            ctx.lineTo(cx, cy + 35);
+            ctx.stroke();
+
+            // Sensor footprint
+            const circleRadiusPx = 12.5 * pxPerMm;
+            ctx.strokeStyle = "rgba(245, 158, 11, 0.6)";
+            ctx.setLineDash([4, 4]);
+            ctx.beginPath();
+            ctx.arc(cx, cy, circleRadiusPx, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            // Drone Alignment & Orientation Guides on Canvas
+            ctx.font = "bold 11px ui-monospace, SFMono-Regular, monospace";
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+
+            if (noseDir === "down") {
+                ctx.fillStyle = "rgba(56, 189, 248, 0.9)";
+                ctx.fillText("▼ DRONE NOSE (FORWARD)", cx, cy + circleRadiusPx + 18);
+                ctx.fillStyle = "rgba(156, 163, 175, 0.6)";
+                ctx.fillText("▲ TAIL (AFT)", cx, cy - circleRadiusPx - 16);
+                ctx.fillText("◀ STBD", cx - circleRadiusPx - 32, cy);
+                ctx.fillText("PORT ▶", cx + circleRadiusPx + 32, cy);
+            } else if (noseDir === "up") {
+                ctx.fillStyle = "rgba(56, 189, 248, 0.9)";
+                ctx.fillText("▲ DRONE NOSE (FORWARD)", cx, cy - circleRadiusPx - 18);
+                ctx.fillStyle = "rgba(156, 163, 175, 0.6)";
+                ctx.fillText("▼ TAIL (AFT)", cx, cy + circleRadiusPx + 16);
+                ctx.fillText("◀ PORT", cx - circleRadiusPx - 32, cy);
+                ctx.fillText("STBD ▶", cx + circleRadiusPx + 32, cy);
+            } else if (noseDir === "right") {
+                ctx.fillStyle = "rgba(56, 189, 248, 0.9)";
+                ctx.fillText("NOSE ▶", cx + circleRadiusPx + 32, cy);
+                ctx.fillStyle = "rgba(156, 163, 175, 0.6)";
+                ctx.fillText("◀ TAIL", cx - circleRadiusPx - 32, cy);
+            } else if (noseDir === "left") {
+                ctx.fillStyle = "rgba(56, 189, 248, 0.9)";
+                ctx.fillText("◀ NOSE", cx - circleRadiusPx - 32, cy);
+                ctx.fillStyle = "rgba(156, 163, 175, 0.6)";
+                ctx.fillText("TAIL ▶", cx + circleRadiusPx + 32, cy);
+            }
+
+            if (isSweeping && activePassData && currentStepIndex >= 0) {
+                const totalSteps = activePassData.steps.length;
+                const elapsedStep = (now - stepStartTime) / activePassData.steps[currentStepIndex].durationMs;
+                const overallProgress = ((currentStepIndex + Math.min(1, Math.max(0, elapsedStep))) / totalSteps) * 100;
+                el.sweepProgressBar.style.width = `${overallProgress.toFixed(1)}%`;
+                el.sweepProgressText.textContent = `Step ${currentStepIndex + 1}/${totalSteps} (${overallProgress.toFixed(0)}%)`;
+            }
+
+            drawVectorIndicator();
+            requestAnimationFrame(render);
+        }
+
+        window.addEventListener("resize", resize);
+        resize();
+        requestAnimationFrame(render);
+    </script>
+</body>
+</html>
