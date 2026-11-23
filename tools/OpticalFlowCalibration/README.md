@@ -8,6 +8,12 @@ They are not embedded drivers and do not require the Android application.
 - `optical_flow_test_pattern.html`: standalone manually controlled scrolling
   pattern for inspection and experiments without automated serial capture.
 
+The automated calibrator uses six independent texture scales: approximately
+14, 7, 3.5, 1.75, 0.875 and 0.44 mm. Features are rounded to screen pixels with
+a two-pixel minimum, so the finest scales depend on effective PPI. The static
+texture is cached and translated as a whole; fine detail does not flicker or
+regenerate during a sweep. The manual pattern is unchanged.
+
 ## Setup
 
 Open the automated calibrator in a desktop browser supporting Web Serial, such
@@ -27,9 +33,13 @@ FLOW,1,sequence,t_us,x,y,quality
 microsecond acquisition timestamp, `x` and `y` are signed raw sensor counts,
 and `quality` is 0..255. Do not feed already height-scaled or filtered velocity
 back into this calibration. The page consumes FLOW rows; status/log rows are not
-calibration samples. Sequence and source timestamps are captured, but the page
-does not currently reject missing packets automatically. Inspect capture quality
-and repeat questionable passes.
+calibration samples. During a sweep the page aborts on malformed FLOW rows,
+sequence gaps/duplicates, or source timestamp gaps of at least 500 ms (unsigned
+32-bit counter/timestamp wrap is accepted). It also aborts if the page is hidden,
+the stream is disconnected, or no packet arrives for 500 ms. Each completed step
+requires at least three packets spanning more than 150 ms, mean quality >=50,
+and nonzero flow response for moving steps. Stationary zero-flow steps are valid.
+These are capture-integrity checks, not proof of correct axis mapping or scale.
 
 Xgv2 supplies this stream through its opt-in `USE_FLOW_DIAGNOSTICS` build flag
 and `Xgv2FlowDiagnosticsOutput.h`. The browser does not configure or flash firmware.
@@ -48,6 +58,22 @@ and `Xgv2FlowDiagnosticsOutput.h`. The browser does not configure or flash firmw
    avoid moving the vehicle or changing browser/display settings during capture.
 7. Inspect results, export the pass CSV, and repeat at additional measured heights.
    Export all-height history before clearing browser storage or changing origins.
+
+## Axis matching
+
+Select **Axis Check** for a short seven-step run: stationary, screen right/left,
+stationary, screen down/up, stationary. Keep the vehicle fixed and select its
+actual nose direction. Unlike normal simulated-vehicle sweeps, this profile
+commands literal screen X/Y motion regardless of nose direction. Export
+**Download Pass CSV**, not only the multi-height history: its signed raw X/Y
+rates, command frame and nose direction are needed to determine axis mapping.
+Opposite screen directions should give opposite sensor response. A moving ground
+pattern corresponds to the opposite vehicle motion over stationary ground.
+
+This diagnostic does not publish skew/flip recommendations or save a scale result
+in history. Normal sweep skew/flip recommendations remain heuristic and require
+independent physical sign checks. On an integrity abort, screen motion stops and
+no new result is offered; correct the reported problem and rerun.
 
 ## Applying results
 

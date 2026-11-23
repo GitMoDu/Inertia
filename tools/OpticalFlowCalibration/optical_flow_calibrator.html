@@ -575,6 +575,7 @@
             <div class="row">
                 <label>Sweep Profile</label>
                 <select id="sweepProfile">
+                    <option value="axischeck">Axis Check (screen ±X, ±Y at 100 mm/s, 7 steps)</option>
                     <option value="dense1000">Comprehensive Dense Sweep (±1000 mm/s, 45 steps)</option>
                     <option value="highspeed1500">High-Speed Stress Sweep (±1500 mm/s, 41 steps)</option>
                     <option value="ultra2000">Ultra High-Speed (±2000 mm/s, 41 steps)</option>
@@ -845,28 +846,32 @@
             if (key === lastTileKey) return;
             lastTileKey = key;
 
-            tileCanvas.width = TILE_CELLS * cellPx;
-            tileCanvas.height = TILE_CELLS * cellPx;
+            tileCanvas.width = Math.min(1024, TILE_CELLS * cellPx);
+            tileCanvas.height = tileCanvas.width;
 
             const base = 25;
             const span = Math.round(230 * contrast);
-
-            for (let y = 0; y < TILE_CELLS; y++) {
-                for (let x = 0; x < TILE_CELLS; x++) {
-                    const coarse = hash2(x >> 1, y >> 1);
-                    const fine = hash2(x, y);
-                    const val = Math.round(base + span * (0.65 * coarse + 0.35 * fine));
-                    tileCtx.fillStyle = `rgb(${val},${val},${val})`;
-                    tileCtx.fillRect(x * cellPx, y * cellPx, cellPx, cellPx);
-
-                    // Multi-scale speckles for high-contrast tracking at >1000 mm/s
-                    const sx = Math.floor(hash2(x + 101, y + 307) * Math.max(1, cellPx - 2));
-                    const sy = Math.floor(hash2(x + 509, y + 701) * Math.max(1, cellPx - 2));
-                    const speck = val > 128 ? base : base + span;
-                    tileCtx.fillStyle = `rgb(${speck},${speck},${speck})`;
-                    tileCtx.fillRect(x * cellPx + sx, y * cellPx + sy, Math.max(1, Math.floor(cellPx * 0.25)), Math.max(1, Math.floor(cellPx * 0.25)));
+            const weights = [0.20, 0.18, 0.17, 0.16, 0.15, 0.14];
+            const scales = weights.map((weight, level) => ({
+                cell: Math.max(2, Math.round(cellPx / (2 ** level))),
+                weight,
+                seed: level * 997
+            }));
+            const image = tileCtx.createImageData(tileCanvas.width, tileCanvas.height);
+            for (let y = 0; y < tileCanvas.height; y++) {
+                for (let x = 0; x < tileCanvas.width; x++) {
+                    let noise = 0;
+                    for (const scale of scales) {
+                        noise += scale.weight * hash2(Math.floor(x / scale.cell) + scale.seed,
+                            Math.floor(y / scale.cell) + scale.seed);
+                    }
+                    const val = Math.round(base + span * noise);
+                    const offset = (y * tileCanvas.width + x) * 4;
+                    image.data[offset] = image.data[offset + 1] = image.data[offset + 2] = val;
+                    image.data[offset + 3] = 255;
                 }
             }
+            tileCtx.putImageData(image, 0, 0);
         }
 
         // Animation State
@@ -887,6 +892,10 @@
         let stepStartTime = 0;
         let stepDurationMs = 1000;
         let stepSettleMs = 250;
+        let settleTimer = null;
+        let stepTimer = null;
+        let captureWatchdog = null;
+        let previousSweepPacket = null;
 
         // Recording buffer for active pass
         let activePassData = null;
@@ -915,7 +924,13 @@
                 });
             }
 
-            if (profile === "dense1000") {
+            if (profile === "axischeck") {
+                steps.push({ name: "Screen +X (right)", vx: 100, vy: 0 });
+                steps.push({ name: "Screen -X (left)", vx: -100, vy: 0 });
+                steps.push({ name: "Axis-Transition", vx: 0, vy: 0, duration: 0.8 });
+                steps.push({ name: "Screen +Y (down)", vx: 0, vy: 100 });
+                steps.push({ name: "Screen -Y (up)", vx: 0, vy: -100 });
+            } else if (profile === "dense1000") {
                 const speeds = [25, 50, 75, 100, 150, 200, 300, 450, 600, 800, 1000];
                 addAxisPair(speeds, 'x');
                 steps.push({ name: "Axis-Transition", vx: 0, vy: 0, duration: 0.8 });
@@ -1063,19 +1078,30 @@
             if (line.startsWith("FLOW,")) {
                 // FLOW,1,sequence,timestamp,flow_x,flow_y,quality
                 const parts = line.split(",");
-                if (parts.length >= 7) {
-                    const seq = parseInt(parts[2], 10);
-                    const timeUs = parseInt(parts[3], 10);
-                    const fx = parseInt(parts[4], 10);
-                    const fy = parseInt(parts[5], 10);
-                    const qual = parseInt(parts[6], 10);
-
-                    onFlowPacketReceived(seq, timeUs, fx, fy, qual);
+                const values = parts.slice(2).map(value => value.trim() === "" ? NaN : Number(value));
+                if (parts.length !== 7 || parts[1] !== "1" || !values.every(Number.isSafeInteger)
+                    || values[0] < 0 || values[0] > 0xFFFFFFFF || values[1] < 0 || values[1] > 0xFFFFFFFF
+                    || values[2] < -2147483648 || values[2] > 2147483647
+                    || values[3] < -2147483648 || values[3] > 2147483647 || values[4] < 0 || values[4] > 255) {
+                    if (isSweeping) abortSweep("Malformed or unsupported FLOW packet.");
+                    console.error("Invalid FLOW packet:", line);
+                    return;
                 }
+                onFlowPacketReceived(...values);
             }
         }
 
         function onFlowPacketReceived(seq, timeUs, fx, fy, qual) {
+            if (isSweeping) {
+                if (previousSweepPacket) {
+                    const sequenceDelta = (seq - previousSweepPacket.seq) >>> 0;
+                    const timeDelta = (timeUs - previousSweepPacket.timeUs) >>> 0;
+                    if (sequenceDelta !== 1 || timeDelta === 0 || timeDelta >= 500000) {
+                        abortSweep(`Packet discontinuity (sequence delta ${sequenceDelta}, source dt ${timeDelta} us). Repeat the capture.`);
+                    }
+                }
+                previousSweepPacket = { seq, timeUs };
+            }
             packetCounter++;
             hzCalcPackets++;
 
@@ -1265,9 +1291,21 @@
                 alert("Please click 'Connect Drone USB (115200)' in Section 1 before starting the calibration test.");
                 return;
             }
+            if (document.hidden || !lastFlowPacket.receivedAt || performance.now() - lastFlowPacket.receivedAt >= 500) {
+                alert("Keep the page visible and wait for fresh FLOW packets before starting.");
+                return;
+            }
+            if (lastFlowPacket.quality < 50) {
+                alert("Tracking quality is below 50. Improve lighting, focus or pattern coverage before capturing.");
+                return;
+            }
+            completedPassResult = null;
+            el.btnDownloadPassCsv.disabled = true;
+            el.btnCopyCpp.disabled = true;
+            el.resultsCard.textContent = "Capture in progress; no valid result yet.";
             const profile = el.sweepProfile.value;
             sweepSteps = generateSteps(profile);
-            const userDuration = parseFloat(el.stepDuration.value) || 1.0;
+            const userDuration = Math.max(0.5, Math.min(5, parseFloat(el.stepDuration.value) || 1.0));
             stepDurationMs = userDuration * 1000;
             stepSettleMs = Math.min(250, Math.round(stepDurationMs * 0.25));
 
@@ -1283,6 +1321,7 @@
                 totalDMm: geo.totalDMm,
                 altMm: geo.altMm,
                 scaleMode: geo.mode,
+                noseDirection: el.droneNoseDir.value,
                 profileName: profile,
                 steps: sweepSteps.map(s => ({
                     name: s.name,
@@ -1297,6 +1336,13 @@
             isSweeping = true;
             currentStepIndex = -1;
             sweepStartTime = performance.now();
+            previousSweepPacket = null;
+            captureWatchdog = setInterval(() => {
+                if (isSweeping && (!serialConnected || document.hidden
+                    || performance.now() - lastFlowPacket.receivedAt >= 500)) {
+                    abortSweep("Capture stopped: disconnected, page hidden, or no FLOW packets for 500 ms.");
+                }
+            }, 100);
 
             el.btnRunSweep.style.display = "none";
             el.btnStopSweep.style.display = "inline-flex";
@@ -1308,8 +1354,44 @@
             nextStep();
         }
 
+        function stepCaptureError(step) {
+            const packets = step.packets;
+            if (packets.length < 3 || (packets[packets.length - 1].t - packets[0].t) <= 150)
+                return "Too few samples or less than 150 ms of recorded data.";
+            const meanQuality = packets.reduce((sum, p) => sum + p.qual, 0) / packets.length;
+            if (meanQuality < 50) return `Mean tracking quality ${meanQuality.toFixed(1)} is below 50.`;
+            if ((step.vx !== 0 || step.vy !== 0)
+                && packets.every(p => p.fx === 0 && p.fy === 0))
+                return "No measured flow during commanded screen motion.";
+            return null;
+        }
+
+        function abortSweep(reason) {
+            stopSweep();
+            el.sweepProgressText.textContent = `Aborted: ${reason}`;
+            el.resultsCard.textContent = `No calibration result: ${reason}`;
+            console.error(reason);
+            alert(reason);
+        }
+
+        function clearSweepTimers() {
+            clearTimeout(settleTimer);
+            clearTimeout(stepTimer);
+            clearInterval(captureWatchdog);
+            settleTimer = stepTimer = captureWatchdog = null;
+        }
+
         function nextStep() {
             if (!isSweeping) return;
+            if (currentStepIndex >= 0) {
+                const previous = activePassData.steps[currentStepIndex];
+                previous.isRecording = false;
+                const error = stepCaptureError(previous);
+                if (error) {
+                    abortSweep(`${previous.name}: ${error}`);
+                    return;
+                }
+            }
             currentStepIndex++;
 
             if (currentStepIndex >= activePassData.steps.length) {
@@ -1329,15 +1411,15 @@
 
             playTone(step.vx !== 0 || step.vy !== 0 ? 750 : 440, 0.08);
 
-            setTimeout(() => {
-                if (isSweeping && currentStepIndex >= 0) {
+            settleTimer = setTimeout(() => {
+                if (isSweeping && activePassData.steps[currentStepIndex] === step) {
                     step.isRecording = true;
                     el.bannerSub.textContent = `Recording flow at ${step.vx || step.vy} mm/s...`;
                 }
             }, stepSettleMs);
 
-            setTimeout(() => {
-                if (isSweeping) {
+            stepTimer = setTimeout(() => {
+                if (isSweeping && activePassData.steps[currentStepIndex] === step) {
                     nextStep();
                 }
             }, step.durationMs);
@@ -1345,6 +1427,7 @@
 
         function stopSweep() {
             if (!isSweeping) return;
+            clearSweepTimers();
             isSweeping = false;
             currentVx = 0;
             currentVy = 0;
@@ -1362,6 +1445,7 @@
         }
 
         function finishSweep() {
+            clearSweepTimers();
             isSweeping = false;
             currentVx = 0;
             currentVy = 0;
@@ -1625,7 +1709,11 @@
             `;
 
             el.btnDownloadPassCsv.disabled = false;
-            el.btnCopyCpp.disabled = false;
+            el.btnCopyCpp.disabled = passData.profileName === "axischeck";
+            if (passData.profileName === "axischeck") {
+                el.resultsCard.textContent = "Axis capture complete. Download Pass CSV for signed screen-to-sensor responses. Skew/flip recommendations are not validated by this check.";
+                return;
+            }
 
             // Draw Scatter & Saturation Curve
             drawResponseCurve(r);
@@ -1817,6 +1905,8 @@ CalibratedFlowEstimator.SetRotation(${r.skewAngleT}); // angle_t (${r.skewDeg}°
             });
 
             csv += `\n# CALIBRATION & HARD POINT SUMMARY\n`;
+            csv += `Nose_Direction,${activePassData.noseDirection}\n`;
+            csv += `Command_Frame,${activePassData.profileName === "axischeck" ? "screen_+X_right_+Y_down" : "simulated_vehicle_+X_forward_+Y_right"}\n`;
             csv += `Baseline_Height_mm,${r.baseMm}\n`;
             csv += `Added_Spacer_Height_mm,${r.addedMm}\n`;
             csv += `Total_Optical_Distance_D_mm,${r.totalDMm}\n`;
@@ -2110,6 +2200,10 @@ CalibratedFlowEstimator.SetRotation(${r.skewAngleT}); // angle_t (${r.skewDeg}°
                 vGroundScrY = currentVy;
             }
 
+            if (isSweeping && activePassData.profileName === "axischeck") {
+                vGroundScrX = currentVx;
+                vGroundScrY = currentVy;
+            }
             const vScrX = vGroundScrX * (geo.totalDMm / geo.altMm);
             const vScrY = vGroundScrY * (geo.totalDMm / geo.altMm);
 
