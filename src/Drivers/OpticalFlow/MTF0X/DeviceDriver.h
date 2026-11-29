@@ -117,6 +117,9 @@ namespace Inertia
 							return false;
 						}
 
+						// Accepted flow frames since Start(); wraps at uint32_t, independent of quality.
+						uint32_t GetFlowPacketCount() const { return FlowPacketCount; }
+
 						bool Start()
 						{
 							FlowDataAvailable = false;

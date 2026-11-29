@@ -12,3 +12,9 @@ there are no built-in operational quad gains.
 as its sixth argument. It owns this copy and supports runtime changes through
 `SetAltitudeGain()` / `GetAltitudeGain()`. Only altitude `Kp` is implemented;
 `Ki` and `Kd` are unused. No built-in altitude gains are supplied.
+
+## Stabilization
+
+Quad stabilization uses orientation `Kp` plus angular-rate `Kd`; integral and
+other quad gain fields are not implemented. Outputs are downscale-only. Motor
+geometry and tuning belong to the application.

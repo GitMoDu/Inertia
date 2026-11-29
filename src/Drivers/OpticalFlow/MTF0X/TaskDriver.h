@@ -61,6 +61,8 @@ namespace Inertia
 						return DeviceDriver.GetRange(out_data);
 					}
 
+					uint32_t GetFlowPacketCount() const { return DeviceDriver.GetFlowPacketCount(); }
+
 					bool Start() override
 					{
 						SerialInstance.begin(Device::MTF01_BAUDRATE);

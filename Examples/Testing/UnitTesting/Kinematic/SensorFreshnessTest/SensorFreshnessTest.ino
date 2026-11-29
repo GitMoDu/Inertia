@@ -139,10 +139,8 @@ void TestRawCaches()
 	Now = UINT32_MAX - 100000;
 	const uint8_t flow[] = { '$', 'X', '<', 0, 2, 0x1F, 9, 0, 200, 0, 0, 0, 0, 0, 0, 0, 0 };
 	const uint8_t range[] = { '$', 'X', '<', 0, 1, 0x1F, 5, 0, 200, 100, 0, 0, 0 };
-	for (unsigned packet = 0; packet < 2; ++packet)
+	auto feed = [&](const uint8_t* bytes, size_t size, bool corrupt = false)
 	{
-		const uint8_t* bytes = packet == 0 ? flow : range;
-		const size_t size = packet == 0 ? sizeof(flow) : sizeof(range);
 		uint8_t checksum = 0;
 		for (size_t i = 0; i < size; ++i)
 		{
@@ -152,8 +150,19 @@ void TestRawCaches()
 			for (uint8_t bit = 0; bit < 8; ++bit)
 				checksum = (checksum & 0x80) ? uint8_t((checksum << 1) ^ 0xD5) : uint8_t(checksum << 1);
 		}
-		driver.Parse(checksum);
-	}
+		driver.Parse(corrupt ? checksum ^ 1 : checksum);
+	};
+	Check("flow packet count starts at zero", driver.GetFlowPacketCount() == 0);
+	feed(flow, sizeof(flow));
+	feed(range, sizeof(range));
+	Check("only flow packets advance sequence", driver.GetFlowPacketCount() == 1);
+	feed(flow, sizeof(flow), true);
+	Check("bad checksum does not advance flow sequence", driver.GetFlowPacketCount() == 1);
+	const uint8_t shortFlow[] = { '$', 'X', '<', 0, 2, 0x1F, 1, 0, 200 };
+	feed(shortFlow, sizeof(shortFlow));
+	Check("wrong payload size does not advance flow sequence", driver.GetFlowPacketCount() == 1);
+	feed(flow, sizeof(flow));
+	Check("identical accepted flow advances sequence", driver.GetFlowPacketCount() == 2);
 	timestamped_quality_flow_translation_t flowOutput{};
 	timestamped_quality_range16_t rangeOutput{};
 	Check("zero-motion packet is a valid flow measurement", driver.GetFlow(flowOutput)
@@ -166,6 +175,8 @@ void TestRawCaches()
 	rangeOutput.distance = 789;
 	Check("raw caches expire and preserve output", !driver.GetFlow(flowOutput) && flowOutput.x == 456
 		&& !driver.GetRange(rangeOutput) && rangeOutput.distance == 789);
+	driver.Start();
+	Check("driver restart resets flow sequence and cache", driver.GetFlowPacketCount() == 0 && !driver.GetFlow(flowOutput));
 }
 
 void TestCalibratedFlow()
