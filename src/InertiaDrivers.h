@@ -19,6 +19,7 @@
 #include "Drivers/Storage/Eeprom/AsyncWriteTask.h"
 #include "Drivers/Storage/Eeprom/VersionedRecordStore.h"
 #include "Drivers/Storage/Eeprom/Journal.h"
+#include "Drivers/Storage/Eeprom/VersionedRecordJournalStore.h"
 
 // Maple STM32F1 internal flash backend.
 #include "Drivers/Storage/Flash/Stm32/Maple/InternalFlash.h"
