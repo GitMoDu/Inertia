@@ -14,7 +14,7 @@
 // Storage driver for LittleFS on SPIFFS or built in flash. Ignored if platform does not support LittleFS.
 #include "Drivers/Storage/LittleFs/FileSystem.h"
 
-// AVR EEPROM storage backed by EmbeddedStorage.
+// AVR EEPROM storage backed by EmbeddedStorage and rotating journals.
 #include "Drivers/Storage/Eeprom/StructStore.h"
 #include "Drivers/Storage/Eeprom/AsyncWriteTask.h"
 #include "Drivers/Storage/Eeprom/VersionedRecordStore.h"

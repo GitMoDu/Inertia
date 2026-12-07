@@ -42,9 +42,10 @@
 #include "Components/Storage/Allocation/Model.h"
 #include "Components/Storage/Allocation/Allocator.h"
 
-// Versioned storage record model and codec.
+// Versioned storage record model, codec, and portable wire framing.
 #include "Components/Storage/VersionedRecord/Model.h"
 #include "Components/Storage/VersionedRecord/Codec.h"
+#include "Components/Storage/VersionedRecord/WireCodec.h"
 
 // FRAM storage model.
 #include "Components/Storage/Fram/Model.h"
@@ -61,6 +62,7 @@
 
 // EEPROM journal component.
 #include "Components/Storage/EepromJournal/Journal.h"
+#include "Components/Storage/EepromJournal/Layout.h"
 #include "Components/Storage/EepromJournal/VersionedRecordJournal.h"
 #include "Components/Storage/EepromJournal/AsyncVersionedRecordJournalTask.h"
 
