@@ -66,6 +66,12 @@
 #include "Components/Storage/EepromJournal/VersionedRecordJournal.h"
 #include "Components/Storage/EepromJournal/AsyncVersionedRecordJournalTask.h"
 
+// Generic device odometry component.
+#include "Components/Odometry/Model.h"
+#include "Components/Odometry/StorageCodec.h"
+#include "Components/Odometry/OdometryManager.h"
+
+
 // STM32 Maple internal flash model.
 #include "Drivers/Storage/Flash/Stm32/Maple/Model.h"
 
