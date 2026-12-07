@@ -2,7 +2,7 @@
 #define _INERTIA_DRIVERS_STORAGE_FRAM_STRUCT_STORE_h
 
 #include "../../../Components/Storage/Fram/Model.h"
-#include <Fletcher16.h>
+#include "../../../Components/Core/Checksum/Fletcher.h"
 
 namespace Inertia
 {
@@ -32,7 +32,7 @@ namespace Inertia
 
                 private:
 					IFramDriver& Driver;
-					Fletcher16 Hasher{};
+					Inertia::Components::Core::Checksum::Fletcher16 Hasher{};
 
 				public:
                     StructStore(IFramDriver& driver)
@@ -73,10 +73,10 @@ namespace Inertia
 						uint8_t seed[sizeof(uint32_t)]{};
 						WriteUint32(seed, ChecksumSeed);
 
-						Hasher.begin();
-						Hasher.add(seed, sizeof(seed));
-						Hasher.add(reinterpret_cast<const uint8_t*>(&data), sizeof(DataType));
-						return Hasher.getFletcher();
+						Hasher.Begin();
+						Hasher.Add(seed, sizeof(seed));
+						Hasher.Add(reinterpret_cast<const uint8_t*>(&data), sizeof(DataType));
+						return Hasher.Get();
 					}
 
 					static void WriteUint16(uint8_t* dst, const uint16_t v)

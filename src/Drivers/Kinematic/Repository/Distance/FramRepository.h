@@ -4,7 +4,6 @@
 #if defined(ARDUINO)
 #include <Arduino.h>
 #endif
-#include <Fletcher16.h>
 #include "../../../../Components/Storage/Fram/Model.h"
 #include "../../../../Components/Kinematic/Model.h"
 #include "../../../Storage/Fram/StructStore.h"

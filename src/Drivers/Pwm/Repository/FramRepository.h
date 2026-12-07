@@ -4,7 +4,6 @@
 #if defined(ARDUINO)
 #include <Arduino.h>
 #endif
-#include <Fletcher16.h>
 #include "../../../Components/PowerTrain/PwmActuator/Model.h"
 #include "../../Storage/Fram/StructStore.h"
 

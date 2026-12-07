@@ -5,6 +5,7 @@
  || defined(ARDUINO_ARCH_ESP8266) \
  || defined(ARDUINO_ARCH_ESP32)
 
+#include "../../../Components/Core/Checksum/Fletcher.h"
 #include "../../../Components/Log/Model.h"
 #include "../../../Components/Timestamp/Model.h"
 #include "../../Storage/LittleFs/CircularStore.h"
@@ -53,7 +54,7 @@ namespace Inertia
 
 				private:
 					Store       FileStore{};
-					Fletcher16  Hasher{};
+					Inertia::Components::Core::Checksum::Fletcher16 Hasher{};
 					uint32_t    NextRecordId = 1;
 					bool        Started = false;
 					const char* Path;
@@ -217,16 +218,16 @@ namespace Inertia
 
 					uint16_t ComputeRecordCrc(const Inertia::Components::Log::LogRecordStruct& record)
 					{
-						Hasher.begin();
-						Hasher.add(static_cast<uint8_t>(Inertia::Components::Log::ENTRY_CRC_SEED));
-						Hasher.add(static_cast<uint8_t>(Inertia::Components::Log::ENTRY_CRC_SEED >> 8));
-						Hasher.add(static_cast<uint8_t>(Inertia::Components::Log::ENTRY_CRC_SEED >> 16));
-						Hasher.add(static_cast<uint8_t>(Inertia::Components::Log::ENTRY_CRC_SEED >> 24));
-						Hasher.add(
+						Hasher.Begin();
+						Hasher.Add(static_cast<uint8_t>(Inertia::Components::Log::ENTRY_CRC_SEED));
+						Hasher.Add(static_cast<uint8_t>(Inertia::Components::Log::ENTRY_CRC_SEED >> 8));
+						Hasher.Add(static_cast<uint8_t>(Inertia::Components::Log::ENTRY_CRC_SEED >> 16));
+						Hasher.Add(static_cast<uint8_t>(Inertia::Components::Log::ENTRY_CRC_SEED >> 24));
+						Hasher.Add(
 							reinterpret_cast<const uint8_t*>(&record),
 							sizeof(Inertia::Components::Log::LogRecordStruct)
 							- sizeof(Inertia::Components::Log::LogRecordStruct::Crc));
-						return Hasher.getFletcher();
+						return Hasher.Get();
 					}
 				};
 			}

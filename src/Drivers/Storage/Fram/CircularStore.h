@@ -2,7 +2,7 @@
 #define _INERTIA_DRIVERS_STORAGE_FRAM_CIRCULAR_STORE_h
 
 #include "../../../Components/Storage/Fram/Model.h"
-#include <Fletcher16.h>
+#include "../../../Components/Core/Checksum/Fletcher.h"
 
 namespace Inertia
 {
@@ -40,7 +40,7 @@ namespace Inertia
 
 				private:
 					IFramDriver& Driver;
-					Fletcher16 Hasher{};
+					Inertia::Components::Core::Checksum::Fletcher16 Hasher{};
 					uint32_t HeadIndex = 0;
 					uint32_t Count = 0;
 					bool Started = false;
@@ -219,10 +219,10 @@ namespace Inertia
 						WriteUint32(payload + sizeof(uint16_t) + sizeof(uint32_t), headIndex);
 						WriteUint32(payload + sizeof(uint16_t) + sizeof(uint32_t) * 2, count);
 
-						Hasher.begin();
-						Hasher.add(seed, sizeof(seed));
-						Hasher.add(payload, sizeof(payload));
-						return Hasher.getFletcher();
+						Hasher.Begin();
+						Hasher.Add(seed, sizeof(seed));
+						Hasher.Add(payload, sizeof(payload));
+						return Hasher.Get();
 					}
 
 					static void WriteUint16(uint8_t* dst, const uint16_t v)

@@ -1,7 +1,7 @@
 #ifndef _INERTIA_COMPONENTS_STORAGE_EEPROM_JOURNAL_h
 #define _INERTIA_COMPONENTS_STORAGE_EEPROM_JOURNAL_h
 
-#include <Fletcher32.h>
+#include "../../Core/Checksum/Fletcher.h"
 #include <stdint.h>
 #include <string.h>
 
@@ -72,21 +72,11 @@ namespace Inertia
 
 					static uint32_t ComputeChecksum(const uint32_t sequence, const Entry& entry)
 					{
-						Fletcher32 checksum;
-						checksum.begin(static_cast<uint16_t>(Key), static_cast<uint16_t>(Key >> 16));
-						checksum.add(static_cast<uint16_t>(sequence));
-						checksum.add(static_cast<uint16_t>(sequence >> 16));
-						const uint8_t* bytes = reinterpret_cast<const uint8_t*>(&entry);
-						for (size_t index = 0; index < sizeof(Entry); index += sizeof(uint16_t))
-						{
-							uint16_t word = bytes[index];
-							if (index + 1 < sizeof(Entry))
-							{
-								word |= static_cast<uint16_t>(bytes[index + 1]) << BitsPerByte;
-							}
-							checksum.add(word);
-						}
-						return checksum.getFletcher();
+						Core::Checksum::Fletcher32 checksum;
+						checksum.BeginSeed(Key);
+						checksum.AddUint32(sequence);
+						checksum.AddBytes(reinterpret_cast<const uint8_t*>(&entry), sizeof(Entry));
+						return checksum.Get();
 					}
 
 					static uint32_t ReadChecksum(const uint16_t slot)

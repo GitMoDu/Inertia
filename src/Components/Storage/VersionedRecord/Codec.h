@@ -2,7 +2,7 @@
 #define _INERTIA_COMPONENTS_STORAGE_VERSIONED_RECORD_CODEC_h_
 
 #include "Model.h"
-#include <Fletcher32.h>
+#include "../../Core/Checksum/Fletcher.h"
 #include <string.h>
 
 namespace Inertia
@@ -112,18 +112,7 @@ namespace Inertia
 
 					static uint32_t ComputeChecksum(const uint8_t* data, size_t length)
 					{
-						Fletcher32 checksum;
-						checksum.begin();
-						for (size_t index = 0; index < length; index += 2)
-						{
-							uint16_t word = data[index];
-							if (index + 1 < length)
-							{
-								word |= static_cast<uint16_t>(data[index + 1]) << 8;
-							}
-							checksum.add(word);
-						}
-						return checksum.getFletcher();
+						return Core::Checksum::Fletcher32::ComputeBytes(data, length);
 					}
 				};
 

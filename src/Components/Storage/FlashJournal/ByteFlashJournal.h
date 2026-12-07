@@ -1,7 +1,7 @@
 #ifndef _INERTIA_COMPONENTS_STORAGE_FLASH_BYTE_FLASH_JOURNAL_h
 #define _INERTIA_COMPONENTS_STORAGE_FLASH_BYTE_FLASH_JOURNAL_h
 
-#include <Fletcher32.h>
+#include "../../Core/Checksum/Fletcher.h"
 
 #include "Model.h"
 #include "SaveAction.h"
@@ -63,7 +63,7 @@ namespace Inertia
 
 					private:
 						SaveActionState* ActiveSave = nullptr;
-						mutable Fletcher32 Hasher;
+						mutable Core::Checksum::Fletcher32 Hasher;
 						uint32_t Seed;
 
 					public:
@@ -80,7 +80,7 @@ namespace Inertia
 							if (this != &other && ActiveSave == nullptr)
 							{
 								Seed = other.Seed;
-								Hasher.begin();
+								Hasher.Begin();
 							}
 							return *this;
 						}
@@ -411,9 +411,8 @@ namespace Inertia
 
 						uint32_t ComputeRecordChecksum(const uint32_t address, const uint32_t sequence) const
 						{
-							Hasher.begin(uint16_t(Seed), uint16_t(Seed >> (2 * BitsPerByte)));
-							Hasher.add(uint16_t(sequence));
-							Hasher.add(uint16_t(sequence >> (2 * BitsPerByte)));
+							Hasher.BeginSeed(Seed);
+							Hasher.AddUint32(sequence);
 
 							const uint32_t payloadAddress = address + PayloadOffset;
 							for (size_type index = 0; index < PayloadSize; index += FlashWordSizeBytes)

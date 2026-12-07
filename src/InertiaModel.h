@@ -3,6 +3,7 @@
 
 // Framework model include.
 #include "Components/Core/Primitives.h"
+#include "Components/Core/Checksum/Fletcher.h"
 
 // Log model and buffer task.
 #include "Components/Log/Model.h"
