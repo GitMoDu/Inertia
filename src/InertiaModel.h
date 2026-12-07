@@ -74,6 +74,8 @@
 #include "Components/Odometry/StorageCodec.h"
 #include "Components/Odometry/OdometryManager.h"
 
+// Optical output telemetry component.
+#include "InertiaOpticalOutput.h"
 
 // STM32 Maple internal flash model.
 #include "Drivers/Storage/Flash/Stm32/Maple/Model.h"
