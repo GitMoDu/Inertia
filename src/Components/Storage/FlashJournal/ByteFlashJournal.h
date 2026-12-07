@@ -131,7 +131,15 @@ namespace Inertia
 							RecordInfo latest{};
 							if (!FindLatest(latest))
 							{
-								status = LoadStatusEnum::NoValidSnapshot;
+								status = LoadStatusEnum::Empty;
+								for (uint32_t address = GetJournalStartAddress(); address < GetJournalEndAddress(); address += FlashWordSizeBytes)
+								{
+									if (Flash::ReadHalfWord(address) != UINT16_MAX)
+									{
+										status = LoadStatusEnum::NoValidSnapshot;
+										break;
+									}
+								}
 								return false;
 							}
 
@@ -420,24 +428,17 @@ namespace Inertia
 								uint16_t value = Flash::ReadHalfWord(payloadAddress + uint32_t(index));
 								if (index + 1 >= PayloadSize)
 									value = uint8_t(value);
-								Hasher.add(value);
+								Hasher.Add(value);
 							}
-							return Hasher.getFletcher();
+							return Hasher.Get();
 						}
 
 						uint32_t ComputePayloadChecksum(const uint32_t sequence, const uint8_t* payload) const
 						{
-							Hasher.begin(uint16_t(Seed), uint16_t(Seed >> (2 * BitsPerByte)));
-							Hasher.add(uint16_t(sequence));
-							Hasher.add(uint16_t(sequence >> (2 * BitsPerByte)));
-							for (size_type index = 0; index < PayloadSize; index += FlashWordSizeBytes)
-							{
-								uint16_t value = payload[index];
-								if (index + 1 < PayloadSize)
-									value |= uint16_t(payload[index + 1]) << BitsPerByte;
-								Hasher.add(value);
-							}
-							return Hasher.getFletcher();
+							Hasher.BeginSeed(Seed);
+							Hasher.AddUint32(sequence);
+							Hasher.AddBytes(payload, PayloadSize);
+							return Hasher.Get();
 						}
 
 						static bool ProgramBytePair(const uint32_t address, const uint8_t low, const uint8_t high)

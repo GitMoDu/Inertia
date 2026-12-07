@@ -334,6 +334,17 @@ namespace Inertia
 						}
 					};
 				}
+
+				template<typename CurrentCodec, typename... LegacyCodecs>
+				struct CodecRegistry : Internal::CodecDispatcher<CurrentCodec, LegacyCodecs...>
+				{
+					static_assert(Internal::VersionsAreUnique<CurrentCodec, LegacyCodecs...>::Value,
+						"Registered codecs must have unique versions.");
+					static_assert(Internal::AllMigrationChainsAreValid<CurrentCodec, LegacyCodecs...>::Value,
+						"Legacy codecs must register every consecutive migration through the current version.");
+					static constexpr size_t MaximumRecordSize =
+						Internal::MaximumRecordSize<CurrentCodec, LegacyCodecs...>::Value;
+				};
 			}
 		}
 	}

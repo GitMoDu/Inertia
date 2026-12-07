@@ -55,6 +55,8 @@ namespace Inertia
 						{
 							return JournalStatus == LoadStatus::Loaded && CodecStatus == CodecResult::Success;
 						}
+
+						bool IsEmpty() const { return JournalStatus == LoadStatus::Empty; }
 					};
 
 				private:

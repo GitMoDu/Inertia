@@ -17,6 +17,7 @@ namespace Inertia
 				{
 					Loaded,
 					NoValidSnapshot,
+					Empty,
 					EnumCount
 				};
 
@@ -263,7 +264,15 @@ namespace Inertia
 						}
 						else
 						{
-							result.Status = LoadStatus::NoValidSnapshot;
+							result.Status = LoadStatus::Empty;
+							for (uint32_t offset = 0; offset < UsedSize; ++offset)
+							{
+								if (ByteStore::ReadByte(BaseAddress + offset) != UINT8_MAX)
+								{
+									result.Status = LoadStatus::NoValidSnapshot;
+									break;
+								}
+							}
 						}
 						return result;
 					}

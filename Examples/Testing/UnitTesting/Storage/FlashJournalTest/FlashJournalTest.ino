@@ -56,9 +56,8 @@ struct JournalVersion1Codec : Codec<JournalVersion1Record, HeaderStruct, 1>
 		return true;
 	}
 };
-using JournalMigrationDispatcher = Internal::CodecDispatcher<JournalCurrentCodec, JournalVersion1Codec>;
-constexpr size_t JournalVersionedCapacity = Internal::MaximumRecordSize<
-	JournalCurrentCodec, JournalVersion1Codec>::Value;
+using JournalMigrationDispatcher = CodecRegistry<JournalCurrentCodec, JournalVersion1Codec>;
+constexpr size_t JournalVersionedCapacity = JournalMigrationDispatcher::MaximumRecordSize;
 using JournalVersionedEnvelope = Envelope<JournalVersionedCapacity>;
 using VersionedJournalType = Inertia::Components::Storage::FlashJournal::Journal<
 	FlashBackend, TargetFlashSizeBytes, JournalPageCount, JournalVersionedEnvelope>;
@@ -72,6 +71,12 @@ bool RunVersionedRecordJournalTests()
 	RamFlash::Reset();
 	VersionedJournalType journal(JournalSeed);
 	VersionedJournalAdapter storage(journal);
+	if (!storage.Load().IsEmpty()) { return false; }
+	RamFlash::SetStorageAvailable(false);
+	const auto unavailable = storage.Load();
+	if (unavailable.IsEmpty() || unavailable.HasRecord()
+		|| unavailable.JournalStatus != VersionedJournalType::LoadStatus::StorageUnavailable) { return false; }
+	RamFlash::SetStorageAvailable(true);
 	JournalCurrentRecord expected{};
 	expected.Value = 654321;
 	expected.Count = 37;
@@ -229,12 +234,16 @@ bool RunLoadAndFormatTests()
 {
 	RamFlash::Reset();
 	bool passed = true;
-	const bool erasedLoadPassed = JournalStorage.Load().Status() == JournalType::LoadStatus::NoValidSnapshot;
+	const bool erasedLoadPassed = JournalStorage.Load().Status() == JournalType::LoadStatus::Empty;
 	passed = erasedLoadPassed && passed;
 	RamFlash::SetStorageAvailable(false);
 	const bool unavailableLoadPassed = JournalStorage.Load().Status() == JournalType::LoadStatus::StorageUnavailable;
 	passed = unavailableLoadPassed && passed;
 	RamFlash::SetStorageAvailable(true);
+	passed = RamFlash::ProgramHalfWord(JournalType::GetJournalStartAddress(), 0) && passed;
+	const bool incompleteLoadPassed = JournalStorage.Load().Status() == JournalType::LoadStatus::NoValidSnapshot;
+	passed = incompleteLoadPassed && passed;
+	RamFlash::Reset();
 
 	const uint16_t fixedRecordWords[] =
 	{
@@ -279,6 +288,7 @@ bool RunLoadAndFormatTests()
 	passed = temporarySeedSavePassed && temporarySeedLoadPassed && passed;
 	Serial.println(erasedLoadPassed ? F("PASS: erased-region status.") : F("FAIL: erased-region status."));
 	Serial.println(unavailableLoadPassed ? F("PASS: unavailable-region status.") : F("FAIL: unavailable-region status."));
+	Serial.println(incompleteLoadPassed ? F("PASS: incomplete record is not empty.") : F("FAIL: incomplete record is not empty."));
 	Serial.println(fixedRecordLoadPassed
 		? F("PASS: fixed record checksum and sequence.") : F("FAIL: fixed record checksum and sequence."));
 	Serial.println(fixedPayloadPassed

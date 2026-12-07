@@ -34,6 +34,7 @@ namespace Inertia
 					Loaded,
 					NoValidSnapshot,
 					StorageUnavailable,
+					Empty,
 					EnumCount
 				};
 

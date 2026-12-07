@@ -104,7 +104,7 @@ bool TestJournalStartsEmptyAndSavesSnapshot()
 {
 	EmbeddedEEPROM::EraseEEPROM();
 	JournalStore journal;
-	if (journal.Load().Status != JournalStore::LoadStatus::NoValidSnapshot) { return false; }
+	if (journal.Load().Status != JournalStore::LoadStatus::Empty) { return false; }
 
 	TestRecord expected{};
 	expected.Sequence = 1;
