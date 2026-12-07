@@ -50,6 +50,9 @@
 // FRAM storage model.
 #include "Components/Storage/Fram/Model.h"
 
+// SD card storage model.
+#include "Components/Storage/SdCard/Model.h"
+
 // LittleFS storage model.
 #include "Components/Storage/LittleFs/Model.h"
 

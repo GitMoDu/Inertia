@@ -72,6 +72,9 @@
 // Storage drivers for MB85RC FRAM variants.
 #include "Drivers/Storage/Fram/Mb85Rc/Mb85Rc256v.h"
 
+// SPI SD card driver backed by SdFat when the library is available.
+#include "Drivers/Storage/SdCard/SdFat/SdFatDriver.h"
+
 // Servo drivers for internal peripherals.
 #include "Drivers/Servo/RaspberryPiPico/SliceDriver.h"
 
