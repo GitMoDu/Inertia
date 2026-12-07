@@ -1,0 +1,177 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Compensated clock page tests</title>
+<pre id="result">RUNNING</pre>
+<iframe id="page" src="calibration.html"></iframe>
+<script>
+'use strict';
+const result = document.getElementById('result');
+function assert(value, message) { if (!value) throw new Error(message); }
+function waitFor(predicate) {
+  return new Promise((resolve, reject) => {
+    let attempts = 0;
+    function check() {
+      if (predicate()) return resolve();
+      if (++attempts > 1000) return reject(new Error('Timed out waiting for page state'));
+      setTimeout(check, 10);
+    }
+    check();
+  });
+}
+window.addEventListener('load', async () => {
+  try {
+    const w = document.getElementById('page').contentWindow;
+    const doc = w.document;
+    const element = id => doc.getElementById(id);
+    let clock = 100000;
+    Object.defineProperty(w.performance, 'now', { value: () => clock });
+    w.Date.now = () => clock;
+    let controller, malformed = false, holdRun = false, failOpen = false, failClose = false, failWrite = false;
+    let runStarted = false, closeCalls = 0;
+    const unhandled = [];
+    w.addEventListener('unhandledrejection', event => { unhandled.push(event.reason); });
+    w.addEventListener('error', event => { unhandled.push(event.message); });
+    const port = {
+      readable: null, writable: null,
+      async open() {
+        if (failOpen) throw new Error('test open failure');
+        this.readable = new w.ReadableStream({ start(c) { controller = c; } });
+        const runController = controller;
+        this.writable = new w.WritableStream({ write(bytes) {
+          const command = new w.TextDecoder().decode(bytes).trim();
+          const send = text => runController.enqueue(new w.TextEncoder().encode(text));
+          if (command === 'HELLO') { send('READY 0 1 16000000 SK6812_RGBW_BITBANG 143 4\n'); return; }
+          const [verb, mode, duration, interval, ppm, offset] = command.split(' ');
+          assert(verb === 'RUN', 'unexpected command');
+          if (failWrite) throw new Error('test write failure');
+          clock += 100;
+          send('BEGIN\n');
+          runStarted = true;
+          if (holdRun) return;
+          setTimeout(() => {
+            clock += 10000;
+            send(`TICK 5000 ${mode === '0' ? 0 : 400}\n`);
+          }, 20);
+          setTimeout(() => {
+            const baseline = mode === '0';
+            clock += baseline ? 50060 : 70000;
+            send('END\n');
+            const adjusted = baseline ? 60000 : 80000;
+            if (malformed) send('DATA invalid\n');
+            else send(`DATA ${mode} ${duration} ${interval} ${ppm} ${offset} 60000 ${adjusted} ${baseline ? 0 : 5000}\n`);
+          }, 100);
+        } });
+      },
+      async close() {
+        assert(!this.readable.locked && !this.writable.locked, 'port closed while stream locks were held');
+        if (failClose) throw new Error('test close failure');
+        ++closeCalls;
+        this.readable = null;
+        this.writable = null;
+      }
+    };
+    Object.defineProperty(w.navigator, 'serial', { value: { requestPort: async () => port } });
+    const candidate = w.calculateCandidate({ raw: 60000, reference: 60060 }, { raw: 60000, reference: 80000, frames: 5000 });
+    assert(candidate.ppm === 1000 && candidate.offset === 3988, 'candidate arithmetic');
+    let rejected = false;
+    try { w.calculateCandidate({ raw: 60000, reference: 60000 }, { raw: 60000, reference: 59999, frames: 5000 }); } catch (_) { rejected = true; }
+    assert(rejected, 'negative correction must be rejected');
+    element('connect').click();
+    await waitFor(() => !element('baseline').disabled);
+    assert(element('status').textContent.includes('SK6812_RGBW_BITBANG') && element('status').textContent.includes('143 LEDs'), 'board configuration missing');
+    element('baseline').click();
+    await waitFor(() => element('progressBar').value > 0);
+    assert(element('progressBar').value < 100 && element('timing').textContent.includes('estimated remaining'), 'live progress missing');
+    await waitFor(() => !element('frames').disabled);
+    element('frames').click();
+    await waitFor(() => !element('verify').disabled);
+    assert(element('ppm').value === '0' && element('offset').value === '3988', 'default candidate was not displayed');
+    element('useRate').click();
+    assert(element('ppm').value === '1000', 'optional baseline rate missing');
+    element('useRate').click();
+    assert(element('ppm').value === '0', 'rate should be disabled');
+    element('verify').click();
+    await waitFor(() => element('results').rows.length === 3 && !element('verify').disabled);
+    assert(element('results').rows[2].cells[5].textContent.includes('0.0 ms'), 'verification error');
+    assert(!element('export').disabled, 'CSV export is unavailable');
+    element('interval').value = '12000';
+    element('frames').click();
+    await waitFor(() => element('progress').textContent.includes('new baseline'));
+    element('interval').value = '10000';
+    malformed = true;
+    element('frames').click();
+    await waitFor(() => element('progress').textContent.includes('Malformed DATA'));
+    assert(element('verify').disabled, 'failed run must invalidate the old candidate');
+    await waitFor(() => !element('connect').disabled);
+    assert(closeCalls === 1, 'protocol failure must release the serial port');
+    malformed = false;
+    const reconnect = async () => {
+      element('connect').click();
+      await waitFor(() => !element('baseline').disabled);
+    };
+    await reconnect();
+    holdRun = true;
+    runStarted = false;
+    element('baseline').click();
+    await waitFor(() => runStarted);
+    assert(!element('disconnect').disabled, 'disconnect must remain available during a run');
+    element('disconnect').click();
+    await waitFor(() => !element('connect').disabled);
+    assert(closeCalls === 2 && element('baseline').disabled, 'cancelled run did not release its locks');
+    assert(element('results').rows.length === 3 && !element('export').disabled, 'disconnect lost completed results or recorded an incomplete run');
+    await reconnect();
+    controller.close();
+    await waitFor(() => !element('connect').disabled);
+    assert(closeCalls === 3, 'natural EOF must close the port without looping on the closed stream');
+    await reconnect();
+    runStarted = false;
+    element('baseline').click();
+    await waitFor(() => runStarted);
+    controller.error(new Error('test read failure'));
+    await waitFor(() => !element('connect').disabled);
+    assert(closeCalls === 4 && element('log').textContent.includes('test read failure'), 'read errors must be reported and cleaned up');
+    element('connect').click();
+    await waitFor(() => element('status').textContent.includes('startup'));
+    element('disconnect').click();
+    await waitFor(() => !element('connect').disabled);
+    assert(closeCalls === 5 && element('baseline').disabled, 'startup cancellation must not finish the handshake');
+    failOpen = true;
+    element('connect').click();
+    await waitFor(() => !element('connect').disabled && element('log').textContent.includes('test open failure'));
+    assert(closeCalls === 5, 'failed open must not close an unopened port');
+    failOpen = false;
+    await reconnect();
+    failClose = true;
+    element('disconnect').click();
+    await waitFor(() => element('status').textContent.includes('Disconnect failed'));
+    assert(!element('disconnect').disabled && element('connect').disabled, 'failed close must allow retry without losing the port');
+    failClose = false;
+    element('disconnect').click();
+    await waitFor(() => !element('connect').disabled);
+    assert(closeCalls === 6, 'close retry failed');
+    await reconnect();
+    controller.enqueue(new w.TextEncoder().encode('serial noise for bounded log test\n'.repeat(1000)));
+    await waitFor(() => element('log').textContent.includes('serial noise'));
+    assert(element('log').textContent.length <= 16384, 'serial log grows without a bound');
+    element('disconnect').click();
+    await waitFor(() => !element('connect').disabled);
+    assert(closeCalls === 7, 'bounded-log session did not disconnect');
+    await reconnect();
+    const originalTimeout = w.setTimeout;
+    w.setTimeout = (callback, delay, ...args) => originalTimeout.call(w, callback, delay === 1320000 ? 50 : delay, ...args);
+    element('baseline').click();
+    await waitFor(() => !element('connect').disabled);
+    w.setTimeout = originalTimeout;
+    assert(closeCalls === 8 && element('log').textContent.includes('Timed out waiting'), 'run timeout must release the connection');
+    await reconnect();
+    failWrite = true;
+    element('baseline').click();
+    await waitFor(() => !element('connect').disabled);
+    assert(closeCalls === 9 && element('log').textContent.includes('test write failure'), 'write failure must release the connection');
+    assert(unhandled.length === 0, 'unhandled page errors: ' + unhandled.join(', '));
+    result.textContent = 'PASS: calibration workflow, protocol guards, running/startup disconnect, EOF, read/write/open/close failures, timeouts, reconnect and bounded log';
+  } catch (error) {
+    result.textContent = 'FAIL: ' + error.message;
+  }
+});
+</script>

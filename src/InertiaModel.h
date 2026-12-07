@@ -30,9 +30,13 @@
 #include "Components/Surface/Model.h"
 #include "Components/Surface/ValuePack.h"
 
-// Timestamp source include.
+// Timestamp and DateTime sources.
 #include "Components/Timestamp/Model.h"
 #include "Components/Timestamp/MillisTimestampSource.h"
+#include "Components/DateTime/Model.h"
+#include "Components/DateTime/MillisecondAccumulator.h"
+#include "Components/DateTime/CompensatedClock.h"
+#include "Components/DateTime/ArduinoMillisSource.h"
 
 // Storage allocation model and allocator.
 #include "Components/Storage/Allocation/Model.h"

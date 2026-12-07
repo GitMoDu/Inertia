@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clock calibration</title>
+<style>
+body{font:16px system-ui,sans-serif;max-width:980px;margin:2rem auto;padding:0 1rem;color:#17233a;line-height:1.45}h1,h2{line-height:1.2}section{border:1px solid #c8d2e0;border-radius:8px;padding:1rem;margin:1rem 0}label{display:inline-block;margin:.4rem 1rem .4rem 0}input{width:7rem;padding:.3rem}button{padding:.5rem .8rem;margin:.25rem;cursor:pointer}button:disabled{cursor:not-allowed}table{border-collapse:collapse;width:100%;font-size:.9rem}td,th{border:1px solid #ccd4df;padding:.4rem;text-align:right}th:first-child,td:first-child{text-align:left}.warning{background:#fff4d8}#log{white-space:pre-wrap;overflow-wrap:anywhere;max-height:14rem;overflow:auto;background:#f3f5f8;padding:.6rem}output{font-weight:bold}
+</style>
+</head>
+<body>
+<h1>Clock calibration</h1>
+<p>The board reports its selected LED driver, pin and pixel count when connected. Every pushed frame is black: connected LEDs will turn off. This page uploads nothing and does not write EEPROM.</p>
+<section class="warning"><strong>Before starting:</strong> configure and upload <code>CompensatedClockTests</code> for your AVR and LED driver, close the IDE serial monitor, and use Chrome or Edge on a secure context (localhost or a permitted local file). Keep the computer awake, this tab visible, and the USB connection stable. Disconnect cancels the page's measurement and releases the port; the board may keep pushing frames until its run finishes. Reset the board before reconnecting after an interrupted run.</section>
+<section>
+<h2>1. Connect</h2>
+<button id="connect">Connect to board</button> <button id="disconnect" disabled>Disconnect</button>
+<p>Status: <output id="status">Disconnected</output></p>
+<p>The board runs its arithmetic checks at startup. The page asks for their result before enabling measurements. Opening a port may reset the board.</p>
+</section>
+<section>
+<h2>2. Measure</h2>
+<label>Raw duration (seconds) <input id="duration" type="number" value="60" min="60" max="3600" step="1"></label>
+<label>Push interval (microseconds) <input id="interval" type="number" value="10000" min="1000" max="1000000" step="1"></label>
+<p>Duration is measured by the board's uncorrected <code>millis()</code>; actual run time can be longer. The push interval uses uncorrected <code>micros()</code> and is not guaranteed wall-clock timing.</p>
+<button id="baseline" disabled>Run no-push baseline</button>
+<button id="frames" disabled>Run uncompensated pushes</button>
+<button id="verify" disabled>Verify candidate</button>
+<p id="progress" aria-live="polite">Complete the baseline, then the push run. Each must run for at least 60 seconds of board time.</p>
+<label for="progressBar">Board-time progress</label> <progress id="progressBar" max="100" value="0"></progress>
+<p id="timing">No run in progress.</p>
+</section>
+<section>
+<h2>3. Candidate and results</h2>
+<label><input id="useRate" type="checkbox" style="width:auto"> Apply measured baseline rate to candidate</label><br>
+<label>Rate (ppm) <input id="ppm" type="number" value="0" min="-999999" max="1000000" step="1"></label>
+<label>Missed per push (us) <input id="offset" type="number" value="0" min="0" max="1000000" step="1"></label>
+<p id="candidate">No calibration calculated. Rate compensation defaults to zero. These fields are sent only for verification; nothing is saved to the board.</p>
+<table><thead><tr><th>Run</th><th>Reference ms</th><th>Raw ms</th><th>Adjusted ms</th><th>Frames</th><th>Adjusted error</th></tr></thead><tbody id="results"></tbody></table>
+<button id="export" disabled>Download results as CSV</button>
+<p>Reference time is <code>performance.now()</code> between received BEGIN and END lines. USB/serial buffering and browser scheduling introduce unknown endpoint error; repeat longer runs and compare their spread. The baseline uses no LED pushes; the frame estimate subtracts the measured baseline rate drift even if rate correction is not applied. Progress reports add small serial pauses between pushes.</p>
+</section>
+<section><h2>Log</h2><pre id="log"></pre></section>
+<script src="calibration.js"></script>
+</body>
+</html>
