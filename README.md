@@ -30,6 +30,7 @@ Modular embedded C++ library for motion-oriented, robotics-oriented, and device-
 - Serial/UART, I2C, and SPI abstractions
 - UART device and stream support, including VG6328A helpers
 - Link and transport-oriented models
+- [SmokeSignals](src/Components/SmokeSignals/README.md), finite one-way payload output with a monochrome optical backend
 - Lifecycle, data-source, observable, timestamp, and surface primitives
 
 ### Storage and persistence
@@ -101,6 +102,7 @@ Inertia depends on the following libraries:
 
 | Dependency | Purpose |
 |---|---|
+| [`MicroPrimitive`](https://github.com/GitMoDu/MicroPrimitive) | Reusable checksums and line coding for SmokeSignals optical output |
 | [`IntegerSignal`](https://github.com/GitMoDu/IntegerSignal) | Integer-based signal and feature representations used by Inertia components |
 | [`Fletcher`](https://github.com/RobTillaart/Fletcher) | Fletcher checksum support, including Fletcher32 integrity checks used by the flash journal |
 | [`EmbeddedStorage`](https://github.com/GitMoDu/EmbeddedStorage) | CRC-checked AVR EEPROM storage and optional EEPROM wear leveling |

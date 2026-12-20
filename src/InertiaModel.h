@@ -81,8 +81,9 @@
 #include "Components/CompactFieldStream/FixedCodec.h"
 #include "Components/CompactFieldStream/Schema.h"
 
-// Optical output telemetry component.
-#include "InertiaOpticalOutput.h"
+// Finite one-way payload output models.
+#include "Components/SmokeSignals/Model.h"
+#include "Components/SmokeSignals/Optical/Model.h"
 
 // STM32 Maple internal flash model.
 #include "Drivers/Storage/Flash/Stm32/Maple/Model.h"

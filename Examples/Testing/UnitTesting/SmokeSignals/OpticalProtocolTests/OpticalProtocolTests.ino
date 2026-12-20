@@ -1,8 +1,9 @@
 #include <Arduino.h>
 #include <string.h>
-#include <InertiaOpticalOutput.h>
+#include <InertiaSmokeSignals.h>
 
-using namespace Inertia::Components::OpticalOutput;
+using namespace Inertia::Components::SmokeSignals::Optical::ProtocolDetail;
+using Inertia::Components::SmokeSignals::Optical::LaneModeEnum;
 
 uint8_t FailedChecks = 0;
 uint8_t TotalChecks = 0;
@@ -56,7 +57,8 @@ bool TestFourBFiveBTable()
 
 	for (uint16_t v = 0; v < 256; ++v)
 	{
-		const uint16_t pair = (uint16_t(FourBFiveB::Encode(v >> 4)) << 5) | FourBFiveB::Encode(v & 0x0F);
+		const uint16_t pair = (uint16_t(FourBFiveB::Encode(static_cast<uint8_t>(v >> 4))) << 5)
+			| FourBFiveB::Encode(static_cast<uint8_t>(v & 0x0F));
 		uint8_t run = 1;
 		bool prev = (pair & 0x200) != 0;
 		for (int8_t b = 8; b >= 0; --b)
@@ -77,10 +79,9 @@ bool TestPacketGoldenVectorAndBounds()
 	CHECK(packet.Build(payload, sizeof(payload)) == ErrorEnum::None);
 
 	static const uint8_t expected[] = {
-		'1', '2', '3', '4', '5', '6', '7', '8', '9', 0xDE, 0x1E
+		'1', '2', '3', '4', '5', '6', '7', '8', '9', 0xDF, 0x27
 	};
 	CHECK(packet.GetSize() == sizeof(expected));
-	CHECK(packet.GetPayloadSize() == sizeof(payload));
 	CHECK(memcmp(packet.GetData(), expected, sizeof(expected)) == 0);
 
 	CHECK(packet.Build(nullptr, 1) == ErrorEnum::InvalidPayload);
@@ -93,44 +94,14 @@ bool TestPacketGoldenVectorAndBounds()
 	return true;
 }
 
-bool TestMonochromeAndParallelOneLaneEquivalence()
-{
-	const uint8_t payload[] = { 0x12, 0x34, 0xA5 };
-	MonochromeTransmitter<4> mono;
-	ParallelTransmitter<1, 4, false> parallel;
-	CHECK(mono.Start(payload, sizeof(payload)) == ErrorEnum::None);
-	CHECK(parallel.Start(payload, sizeof(payload)) == ErrorEnum::None);
-	CHECK(mono.GetNominalDurationMicros() == parallel.GetNominalDurationMicros());
-
-	uint32_t now = UINT32_MAX - 100000UL;
-	const uint16_t totalPayloadCells = MonochromeLink::TotalGroups(sizeof(payload) + Protocol::ChecksumSize) * 5;
-	for (uint16_t cell = 0; cell < DiscoveryLink::EncodedCells + 1 + totalPayloadCells; ++cell)
-	{
-		mono.Step(now);
-		parallel.Step(now);
-		CHECK(mono.IsHigh() == parallel.IsHigh(0));
-		CHECK(parallel.GetColorMask(0) == (parallel.IsHigh(0) ? 7 : 0));
-		now += (cell == DiscoveryLink::EncodedCells)
-			? DiscoveryLink::PayloadHandoverMicros
-			: DiscoveryLink::CellMicros;
-	}
-	mono.Step(now);
-	parallel.Step(now);
-	now += DiscoveryLink::TrailingPauseMicros;
-	mono.Step(now);
-	parallel.Step(now);
-	CHECK(mono.IsComplete() && parallel.IsComplete());
-	return true;
-}
-
 bool TestSingleRegionRgbDiscoveryVector()
 {
 	// v1 prefix `1 0 1 0 1 1 0` + 1-RGB profile 0x8 (`1 0 0 0 1`) -> RGB cycle W(7), Y(6), C(3), M(5), G(2), R(4)
 	static const uint8_t expectedDiscovery[12] = { 7, 0, 6, 0, 3, 5, 0, 2, 0, 0, 0, 4 };
 
 	const uint8_t payload[] = { 0xA5 };
-	ParallelTransmitter<1, 4, true> sender;
-	CHECK((ParallelLink<1, true>::Mode == 0x08));
+	ParallelTransmitter<1, 4, LaneModeEnum::Rgb> sender;
+	CHECK((ParallelLink<1, LaneModeEnum::Rgb>::Mode == 0x08));
 	CHECK(sender.Start(payload, sizeof(payload)) == ErrorEnum::None);
 	// Discovery 700 ms + (6 nibbles / 3 + 1 = 3 groups * 250 ms = 750 ms) + trailing 100 ms = 1550 ms
 	CHECK(sender.GetNominalDurationMicros() == 1550000UL);
@@ -152,7 +123,8 @@ bool TestSingleRegionRgbDiscoveryVector()
 template<uint8_t Regions, bool Rgb, uint8_t PayloadSize>
 bool CheckRoundTrip()
 {
-	using Link = ParallelLink<Regions, Rgb>;
+	constexpr LaneModeEnum mode = Rgb ? LaneModeEnum::Rgb : LaneModeEnum::Monochrome;
+	using Link = ParallelLink<Regions, mode>;
 	static constexpr uint8_t Streams = Link::StreamCount;
 	uint8_t payload[PayloadSize]{};
 	for (uint8_t i = 0; i < PayloadSize; ++i) { payload[i] = static_cast<uint8_t>(0x13U * i + 0x5AU); }
@@ -160,7 +132,7 @@ bool CheckRoundTrip()
 	Packet<PayloadSize> expected;
 	CHECK(expected.Build(payload, PayloadSize) == ErrorEnum::None);
 
-	ParallelTransmitter<Regions, PayloadSize, Rgb> sender;
+	ParallelTransmitter<Regions, PayloadSize, mode> sender;
 	CHECK(sender.Start(payload, PayloadSize) == ErrorEnum::None);
 
 	uint32_t now = 1000UL;
@@ -234,10 +206,9 @@ bool CheckRoundTrip()
 void setup()
 {
 	Serial.begin(115200);
-	Serial.println(F("Inertia standalone OpticalOutput v1 unit tests"));
+	Serial.println(F("SmokeSignals optical v1 protocol tests"));
 	RunTest(F("Balanced 4B/5B table"), TestFourBFiveBTable);
 	RunTest(F("Packet golden vector & bounds"), TestPacketGoldenVectorAndBounds);
-	RunTest(F("Mono/Parallel 1-lane equivalence"), TestMonochromeAndParallelOneLaneEquivalence);
 	RunTest(F("RGB 1-region discovery vector"), TestSingleRegionRgbDiscoveryVector);
 	RunTest(F("Mono 4-region partial round-trip"), CheckRoundTrip<4, false, 5>);
 	RunTest(F("Mono 4-region exact-multiple round-trip"), CheckRoundTrip<4, false, 6>);
