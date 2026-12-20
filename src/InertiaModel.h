@@ -74,6 +74,13 @@
 #include "Components/Odometry/StorageCodec.h"
 #include "Components/Odometry/OdometryManager.h"
 
+// Inertia field stream model and definitions.
+#include "Components/CompactFieldStream/Model.h"
+#include "Components/CompactFieldStream/Vocabulary.h"
+#include "Components/CompactFieldStream/Codec.h"
+#include "Components/CompactFieldStream/FixedCodec.h"
+#include "Components/CompactFieldStream/Schema.h"
+
 // Optical output telemetry component.
 #include "InertiaOpticalOutput.h"
 

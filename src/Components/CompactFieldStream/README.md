@@ -1,0 +1,64 @@
+# CompactFieldStream model (work in progress)
+
+The stream begins with the schema version encoded as ULEB128. It has an implicit root, with no root begin or end marker. Each subsequent entry starts with one byte:
+
+- `0`: `StructureBegin` opens an anonymous child.
+- `1`: `StructureEnd` closes the current child.
+- `2`: `StructureSeparator` closes the current child and opens an anonymous sibling at the same depth. It carries no concept identifier.
+- `3`: `StructureBeginId` opens a child and is followed by its ULEB128 concept identifier.
+- `4`: `Utf8` followed by a one-byte length and UTF-8 bytes.
+- `5`: `ByteArray` followed by a one-byte length and raw bytes.
+- `6`-`255`: numeric code followed by one or more ULEB128 or SLEB128 values according to the code.
+
+Concept identifiers support the full `uint64_t` range and occur only after `StructureBeginId`; there is no standalone concept entry. A generic number can be composed as a numeric entry in an anonymous or identified child. This wire format is incompatible with the previous two-byte field-ID codec and with earlier provisional numeric-code assignments. Producers and consumers must use the same assignments; the codec does not automatically distinguish revisions.
+
+`Vocabulary::ConceptEnum` and `Vocabulary::NumericEnum` are provisional: concepts such as `Boot` or `Motor` identify context, while numeric codes such as `Counter` describe values in that context. `Version` can be used in either role. Numeric codes start at `MetaEnum::EnumCount` and fit in one byte; concept identifiers use a separate 64-bit-capable space. A schema must determine numeric signedness, units, scale, and meaning: the same raw bytes can have different signed and unsigned interpretations.
+
+The fixed-width fraction candidates describe an integer numerator and a fixed denominator, independent of the eventual encoded byte length. Unsigned `FractionUnsigned8`, `FractionUnsigned16`, and `FractionUnsigned32` divide their 8-, 16-, and 32-bit numerators by 255, 65535, and 4294967295 respectively; zero and the maximum represent 0 and 1. Signed `FractionSigned8`, `FractionSigned16`, and `FractionSigned32` divide their signed numerators by 128, 32768, and 2147483648 respectively: the minimum represents -1, zero represents 0, and the maximum represents 1 minus one step. Negative fractions can represent negative percentages or directional effort when the field's context permits them. These formats are not IntegerSignal's Q-format fractions; conversion requires rescaling.
+
+Fixed-layout numeric codes define complete, ordered components without a separate axis identifier for each value: `EulerRollPitchYaw` has roll, pitch, yaw; `Vector2XY` has x, y; `Vector3XYZ` has x, y, z; `Vector4XYZW` and `QuaternionXYZW` have x, y, z, w. A fixed-layout value is one such numeric code followed by its prescribed number of ULEB128 or SLEB128 components, in that order. There is no separate layout marker, count, per-component tag, or presence bit. All components must be present. These codes specify component order, not reference frames or rotation conventions. Signedness, units and scale remain to be defined by the composed field definition; distinct conventions or representations can use explicit variants.
+
+`FixedComponents` is the variadic set of `NumericFixedComponent<NumericEnum::code, count>` definitions used by `FixedComponentCount` and the encoder and decoder. The underlying `FixedComponent<byteCode, count>` accepts a numeric byte code. Each definition supports two to four components; duplicate and metadata codes are rejected at compile time, as are length-delimited codes in `NumericFixedComponent`. Declaring a separate set alone does not extend the built-in codec: supported layouts must be registered in `FixedComponents` on both peers.
+
+`Enabled` requires an agreed boolean representation. Absolute kelvin temperature variants are unsigned; temperature-difference variants are signed. `Timestamp` and `DateTime` still require an explicit clock or epoch, timescale, and resolution. Generic quantity names do not yet define unit variants.
+
+For BMS and environmental telemetry, `StateOfCharge`, `StateOfHealth`, `StateOfFunction`, `LiquidLevel` and `Opening` are contexts that can contain an unsigned fraction; a `Cycle` can contain a `Counter`. `VoltageSpread` can contain `VoltageMillivolts` for a nonnegative max-minus-min spread, while `VoltageDifferenceMillivolts` is a signed difference whose operands and order are defined by the schema. Resistance and impedance variants use the unit in their name. Flow rates use liters per minute or cubic meters per hour; the schema specifies direction and signedness. `ConcentrationPartsPerMillion` means parts per million by volume for gas mixtures; `ConcentrationMicrogramsPerCubicMeter` is a mass concentration, with the substance or particulate size specified by context or schema. `LevelMillimeters` is an absolute or relative length as defined by the schema. Codec methods do not validate these semantic conventions.
+
+`Codec.h` provides caller-buffered `Encoder` and `Decoder` classes. Call `WriteVersion` once before entries, then check every write and call `Finish` to verify all children are closed. A successful `Finish` seals the encoder; if a child is still open, close it before retrying. `WriteUnsigned` and `WriteSigned` take a numeric code (raw `uint8_t` or `Vocabulary::NumericEnum`) and encode the value in shortest form. `WriteMeta` takes the relevant marker and, when needed, its unsigned parameter; `BeginStructure()`, `BeginStructure(conceptId)`, `NextStructure()`, and `EndStructure()` provide typed structure helpers. Failed operations leave the position and tree depth unchanged.
+
+Call `ReadVersion` before `Next`. Each entry reports its type and code; metadata with a parameter exposes it as `Parameter`. Numeric `Data` and `Size` borrow the input and contain the encoded varint; choose `ReadUnsigned` or `ReadSigned` according to the schema.
+
+For fixed-layout values, use `WriteUnsignedLayout` or `WriteSignedLayout` with the numeric code, an array containing all its components, and the array count. The count must match the numeric code and is not serialized. `Next` recognizes these built-in codes without consulting concept context; it returns `EntryTypeEnum::Layout` with the component count in `Parameter`. Use `ReadUnsignedLayout` or `ReadSignedLayout` to decode into a caller-owned array of that exact count. Layout reads leave the destination unchanged on failure. Scalar write methods reject known fixed-layout codes.
+
+`WriteText(text, length)` and `WriteByteArray(data, length)` write `[code][one-byte length][0..255 bytes]`; length is a byte count and is required even for text. Empty values are allowed, including a null pointer for zero length. Text is UTF-8 by convention, but the codec copies bytes without validating UTF-8 or adding a terminator; embedded zero bytes are preserved. For both codes, `Next` returns `EntryTypeEnum::Bytes` with the numeric code and a borrowed payload in `Data`/`Size` (excluding the length byte). Text and byte-array codes cannot be written through scalar methods. These operations allocate no memory, and writes support input overlapping the output buffer.
+
+Readers accept bounded non-minimal LEB128. Unknown codes are assumed to have one numeric payload; this allows scalar extensions to be skipped but cannot safely skip an unknown future multi-component or length-delimited code. Peers must agree on numeric-code layouts, including any consumer extensions, before decoding. Malformed or out-of-range values are rejected. `Next` checks nesting, returns `End` only at a complete implicit root, and returns `Truncated` for an incomplete payload or unclosed child. A failed read does not consume an entry or change depth.
+
+`FixedEncoder<capacity>` and `FixedDecoder<capacity>` in `FixedCodec.h` own compile-time-sized storage and allocate no memory dynamically. Capacity must be positive. Fill a fixed decoder's `GetData()` and call `SetSize(actualLength)` before `ReadVersion`; successful `SetSize` resets decoding, while an oversized size leaves it unchanged. Entry data borrows decoder storage and must not outlive or be overwritten while in use.
+
+For example, after bringing `CompactFieldStream` names into scope, a boot counter can be written without a dedicated boot-counter field ID:
+
+```cpp
+FixedEncoder<32> encoder;
+if (encoder.WriteVersion(1) != ResultEnum::Success ||
+    encoder.BeginStructure(Vocabulary::ConceptEnum::Boot) != ResultEnum::Success ||
+    encoder.WriteUnsigned(Vocabulary::NumericEnum::Counter, 42) != ResultEnum::Success ||
+    encoder.EndStructure() != ResultEnum::Success ||
+    encoder.Finish() != ResultEnum::Success) {
+    // Report or handle the failed write.
+}
+```
+
+## Entry matching
+
+`Next<EntryTypeEnum::Numeric, byteCode>(decoder, entry)` reads one entry and returns whether decoding succeeded and its type/code match the compile-time arguments. Pass an optional third argument `ResultEnum*` to receive the underlying codec status (a type/code mismatch still has codec status `Success`). A successfully read mismatched entry is consumed; codec failures preserve the decoder's existing retry semantics. Concept IDs remain a separate check of `entry.Parameter`.
+
+## Typed schemas
+
+`Schema.h` maps ordinary struct members at compile time, with no registration table or dynamic allocation. `Schema::Object<T, version, ...>` lists root fields in wire order. `Schema::Scalar<Owner, Integer, &Owner::member, byteCode>` maps a signed or unsigned integer member (up to 64 bits, excluding `bool` and plain `char`); its C++ signedness selects SLEB or ULEB. `Schema::Structure<Owner, Child, &Owner::member, conceptId, ...>` maps an identified child recursively. `Schema::Custom<Owner, Child, &Owner::member, CodecType>` delegates a member to a reusable subtree codec providing `Write(Encoder&, const Child&)` and `Read(Decoder&, Child&)`. Codes and member pointers are compile-time arguments. Invalid scalar code categories and unsupported member types are rejected at compile time. See `Examples\Testing\UnitTesting\CompactFieldStream\CompactFieldStreamSchemaExample` for a nested report, exact golden bytes, and manual/automatic cross-decoding.
+
+`Object::Encode(encoder, value)` writes the version and complete tree, then finishes the encoder. `Object::Encode(buffer, capacity, value, size)` encodes directly into a caller-supplied buffer and outputs the encoded byte count (or `0` on failure). On failure `Encode(encoder, value)` returns the first error; previously written entries remain in the encoder, so discard that encoder or handle its state explicitly. `Object::Decode(decoder, value)` (and the buffer overload `Object::Decode(buffer, length, value)`) requires the exact version, all declared entries in order and no extras, including exact child IDs and end markers. Missing, reordered, unexpected repeated or unknown entries are not silently ignored. This is intentionally strict, not a best-effort or forward-compatible decoder. Out-of-range member values are rejected before assignment. Decode uses a copy of the initialized input object and commits it only on complete success, preserving unmapped members. The object must be copyable and assignable, and its size contributes to stack use. On failure the decoder may already have consumed entries; create a fresh decoder to retry.
+
+`Schema::ObjectDecoder<Mapping>` owns one value-initialized mapped object, exposed as `Value`. Its `Decode(decoder)` fills that storage directly, without another object copy or commit assignment; use `Value` by reference after success. The byte codec/buffer remains separate. Place the host in persistent storage if you want its object off the stack. Alternatively, `Object::DecodeInto(decoder, value)` (or `Object::DecodeInto(buffer, length, value)`) decodes directly into caller-owned storage and does not require copying or assignment of the whole object. Both direct paths preserve unmapped members but may leave mapped members partially updated on failure; always check the returned result. The original `Object::Decode` remains the atomic-copy option.
+
+All encoding/decoding methods return `Schema::Result`: `Code` is `Success`, `CodecError`, `VersionMismatch`, `UnexpectedEntry`, or `OutOfRange`. For `CodecError`, `CodecResult` gives the underlying `ResultEnum`. Fixed layouts, text, byte arrays, anonymous/repeated structures, optional fields, automatic unit conversion, semantic validation and best-effort merging are not directly mapped by built-in `Schema::Scalar`/`Structure`; use `Schema::Custom` or the entry codec directly for those. The codec still cannot safely skip unknown future multi-component or length-delimited numeric codes. There is no general array metadata. Transport framing and integrity remain outside this format.
