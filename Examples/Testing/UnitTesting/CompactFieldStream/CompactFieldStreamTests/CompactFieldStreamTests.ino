@@ -12,8 +12,7 @@
 #error CFS_TEST_PROFILE must be 1 (codec), 2 (layouts), or 3 (scenarios).
 #endif
 
-static bool PrintTestGroup(const __FlashStringHelper* name, bool (*run)())
-{
+static bool PrintTestGroup(const __FlashStringHelper* name, bool (*run)()) {
 	Serial.print(name);
 	Serial.print(F(": "));
 	Serial.flush();
@@ -22,8 +21,7 @@ static bool PrintTestGroup(const __FlashStringHelper* name, bool (*run)())
 	return passed;
 }
 
-void setup()
-{
+void setup() {
 	Serial.begin(115200);
 	bool passed = true;
 #if CFS_TEST_PROFILE == 1

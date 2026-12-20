@@ -11,7 +11,7 @@ namespace CompactFieldStreamTests
 	using namespace Inertia::Components::CompactFieldStream::Vocabulary;
 
 	static constexpr uint8_t CounterCode = static_cast<uint8_t>(NumericEnum::Counter);
-	static constexpr uint8_t TemperatureDifferenceCode = static_cast<uint8_t>(NumericEnum::TemperatureDifference);
+	static constexpr uint8_t TemperatureDifferenceCode = static_cast<uint8_t>(NumericEnum::TemperatureDeltaCentiKelvin);
 
 	static_assert(static_cast<uint8_t>(MetaEnum::StructureBegin) == 0
 		&& static_cast<uint8_t>(MetaEnum::StructureEnd) == 1
@@ -19,18 +19,21 @@ namespace CompactFieldStreamTests
 		&& static_cast<uint8_t>(MetaEnum::StructureBeginId) == 3
 		&& static_cast<uint8_t>(MetaEnum::EnumCount) == 4,
 		"Unexpected CompactFieldStream metadata codes.");
-	static_assert(static_cast<uint8_t>(NumericEnum::Utf8) == 4
-		&& static_cast<uint8_t>(NumericEnum::ByteArray) == 5
-		&& static_cast<uint8_t>(NumericEnum::Version) == 6,
-		"Length-delimited codes must precede scalar numeric codes.");
-	using TestFixedComponents = FixedComponentSet<NumericFixedComponent<NumericEnum::Vector2XY, 2>,
-		NumericFixedComponent<NumericEnum::QuaternionXYZW, 4>, FixedComponent<200, 3>>;
-	static_assert(FixedComponentSet<>::Count(0) == 0
-		&& TestFixedComponents::Count(200) == 3
-		&& TestFixedComponents::Count(static_cast<uint8_t>(NumericEnum::Vector2XY)) == 2
-		&& TestFixedComponents::Count(static_cast<uint8_t>(NumericEnum::QuaternionXYZW)) == 4
-		&& TestFixedComponents::Count(CounterCode) == 0,
-		"Fixed component sets must support constexpr lookup.");
+	static_assert(static_cast<uint8_t>(NumericEnum::Utf8) == WireBand::BytesBegin
+		&& static_cast<uint8_t>(NumericEnum::ByteArray) == 9
+		&& static_cast<uint8_t>(NumericEnum::Vector2XY) == WireBand::Layout2Begin
+		&& static_cast<uint8_t>(NumericEnum::Vector3XYZ) == WireBand::Layout3Begin
+		&& static_cast<uint8_t>(NumericEnum::Vector4XYZW) == WireBand::Layout4Begin
+		&& static_cast<uint8_t>(NumericEnum::Unsigned) == WireBand::StandardScalarBegin,
+		"Vocabulary entries must align with WireBand boundaries.");
+	static_assert(FixedComponentCount(static_cast<uint8_t>(NumericEnum::Vector2XY)) == 2
+		&& FixedComponentCount(static_cast<uint8_t>(NumericEnum::GeoLatLonE7)) == 2
+		&& FixedComponentCount(static_cast<uint8_t>(NumericEnum::EulerCentiDegRPY)) == 3
+		&& FixedComponentCount(static_cast<uint8_t>(NumericEnum::DateYMD)) == 3
+		&& FixedComponentCount(static_cast<uint8_t>(NumericEnum::QuaternionQ15XYZW)) == 4
+		&& FixedComponentCount(CounterCode) == 0
+		&& FixedComponentCount(WireBand::ConsumerScalarBegin) == 0,
+		"WireBand fixed-component lookup must be constexpr.");
 
 	inline bool EqualBytes(const uint8_t* actual, size_t actualSize, const uint8_t* expected, size_t expectedSize)
 	{
@@ -52,8 +55,8 @@ namespace CompactFieldStreamTests
 			|| encoder.WriteMeta(MetaEnum::StructureEnd) != ResultEnum::Success
 			|| encoder.Finish() != ResultEnum::Success) return false;
 
-		const uint8_t expected[] = {0xac, 0x02, 3, 0x80, 1, CounterCode, 0x80, 1,
-			TemperatureDifferenceCode, 0xbf, 0x7f, 3, 0xac, 2, 1, 1};
+		const uint8_t expected[] = { 0xac, 0x02, 3, 0x80, 1, CounterCode, 0x80, 1,
+			TemperatureDifferenceCode, 0xbf, 0x7f, 3, 0xac, 2, 1, 1 };
 		if (!EqualBytes(buffer, encoder.GetSize(), expected, sizeof(expected))) return false;
 
 		Decoder decoder(buffer, encoder.GetSize());
@@ -92,7 +95,7 @@ namespace CompactFieldStreamTests
 			|| encoder.WriteMeta(MetaEnum::StructureEnd) != ResultEnum::Success
 			|| encoder.WriteMeta(MetaEnum::StructureEnd) != ResultEnum::Success
 			|| encoder.Finish() != ResultEnum::Success) return false;
-		const uint8_t maxUleb[] = {0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0x01};
+		const uint8_t maxUleb[] = { 0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0x01 };
 		if (!EqualBytes(buffer, 10, maxUleb, sizeof(maxUleb))) return false;
 		const uint8_t* concept = buffer + 10;
 		if (concept[0] != static_cast<uint8_t>(MetaEnum::StructureBeginId)
@@ -123,7 +126,7 @@ namespace CompactFieldStreamTests
 
 	inline bool NumericBoundaries()
 	{
-		const uint64_t unsignedValues[] = {0, 1, 127, 128, UINT64_MAX};
+		const uint64_t unsignedValues[] = { 0, 1, 127, 128, UINT64_MAX };
 		for (size_t i = 0; i < sizeof(unsignedValues) / sizeof(unsignedValues[0]); ++i)
 		{
 			uint8_t buffer[16]{};
@@ -140,7 +143,7 @@ namespace CompactFieldStreamTests
 			if (decoder.Next(entry) != ResultEnum::End) return false;
 		}
 
-		const int64_t signedValues[] = {INT64_MIN, -129, -128, -65, -64, -1, 0, 63, 64, 127, 128, INT64_MAX};
+		const int64_t signedValues[] = { INT64_MIN, -129, -128, -65, -64, -1, 0, 63, 64, 127, 128, INT64_MAX };
 		for (size_t i = 0; i < sizeof(signedValues) / sizeof(signedValues[0]); ++i)
 		{
 			uint8_t buffer[16]{};
@@ -189,16 +192,18 @@ namespace CompactFieldStreamTests
 			|| encoder.WriteMeta(MetaEnum::StructureEnd) != ResultEnum::Success
 			|| encoder.WriteMeta(MetaEnum::StructureEnd) != ResultEnum::Success
 			|| encoder.Finish() != ResultEnum::Success) return false;
-		const uint8_t expected[] = {1, 0, 0, 12, 4, CounterCode, 1, 2, 3, 9, CounterCode, 2, 1, 1, 1};
+		const uint8_t indexCode = static_cast<uint8_t>(NumericEnum::Index);
+		const uint8_t motorConcept = static_cast<uint8_t>(ConceptEnum::Motor);
+		const uint8_t expected[] = { 1, 0, 0, indexCode, 4, CounterCode, 1, 2, 3, motorConcept, CounterCode, 2, 1, 1, 1 };
 		if (!EqualBytes(buffer, encoder.GetSize(), expected, sizeof(expected))) return false;
 
 		Decoder decoder(buffer, encoder.GetSize());
 		uint64_t version = 0;
 		if (decoder.ReadVersion(version) != ResultEnum::Success || version != 1) return false;
 		EntryStruct entry{};
-		const uint8_t codes[] = {0, 0, 12, CounterCode, 2, 3, CounterCode, 1, 1, 1};
-		const EntryTypeEnum types[] = {EntryTypeEnum::Meta, EntryTypeEnum::Meta, EntryTypeEnum::Numeric, EntryTypeEnum::Numeric, EntryTypeEnum::Meta,
-			EntryTypeEnum::Meta, EntryTypeEnum::Numeric, EntryTypeEnum::Meta, EntryTypeEnum::Meta, EntryTypeEnum::Meta};
+		const uint8_t codes[] = { 0, 0, indexCode, CounterCode, 2, 3, CounterCode, 1, 1, 1 };
+		const EntryTypeEnum types[] = { EntryTypeEnum::Meta, EntryTypeEnum::Meta, EntryTypeEnum::Numeric, EntryTypeEnum::Numeric, EntryTypeEnum::Meta,
+			EntryTypeEnum::Meta, EntryTypeEnum::Numeric, EntryTypeEnum::Meta, EntryTypeEnum::Meta, EntryTypeEnum::Meta };
 		for (size_t i = 0; i < sizeof(codes); ++i)
 			if (decoder.Next(entry) != ResultEnum::Success || entry.Type != types[i] || entry.Code != codes[i]) return false;
 		if (entry.Type != EntryTypeEnum::Meta || entry.Code != static_cast<uint8_t>(MetaEnum::StructureEnd)) return false;
@@ -207,21 +212,52 @@ namespace CompactFieldStreamTests
 
 	inline bool UnknownNumericCodes()
 	{
-		const uint8_t bytes[] = {1, 6, 7, 250, 0x2a};
+		// Verify wire-layout banding allows decoders to frame & skip unknown future codes
+		// across Bytes (14), Layout2 (23), Layout3 (31), Layout4 (39), StandardScalar (190),
+		// and ConsumerScalar (250), while rejecting reserved Meta codes (4..7).
+		const uint8_t bytes[] = {
+			1,
+			14, 2, 0xca, 0xfe,          // unknown Bytes code in 8..15
+			23, 1, 2,                    // unknown Layout2 code in 16..23
+			31, 3, 4, 5,                 // unknown Layout3 code in 24..31
+			39, 6, 7, 8, 9,              // unknown Layout4 code in 32..39
+			190, 7,                      // unknown StandardScalar code in 40..191
+			250, 0x2a                    // consumer scalar code in 192..255
+		};
 		Decoder decoder(bytes, sizeof(bytes));
 		uint64_t version = 0, value = 0;
 		EntryStruct entry{};
-		return decoder.ReadVersion(version) == ResultEnum::Success && version == 1
-			&& decoder.Next(entry) == ResultEnum::Success && entry.Type == EntryTypeEnum::Numeric && entry.Code == 6
-			&& Decoder::ReadUnsigned(entry, value) == ResultEnum::Success && value == 7
-			&& decoder.Next(entry) == ResultEnum::Success && entry.Type == EntryTypeEnum::Numeric && entry.Code == 250
-			&& entry.Size == 1 && Decoder::ReadUnsigned(entry, value) == ResultEnum::Success && value == 42
-			&& decoder.Next(entry) == ResultEnum::End;
+		if (decoder.ReadVersion(version) != ResultEnum::Success || version != 1) return false;
+		if (decoder.Next(entry) != ResultEnum::Success || entry.Type != EntryTypeEnum::Bytes
+			|| entry.Code != 14 || entry.Size != 2 || entry.Data[0] != 0xca || entry.Data[1] != 0xfe) return false;
+		if (decoder.Next(entry) != ResultEnum::Success || entry.Type != EntryTypeEnum::Layout
+			|| entry.Code != 23 || entry.Parameter != 2) return false;
+		if (decoder.Next(entry) != ResultEnum::Success || entry.Type != EntryTypeEnum::Layout
+			|| entry.Code != 31 || entry.Parameter != 3) return false;
+		if (decoder.Next(entry) != ResultEnum::Success || entry.Type != EntryTypeEnum::Layout
+			|| entry.Code != 39 || entry.Parameter != 4) return false;
+		if (decoder.Next(entry) != ResultEnum::Success || entry.Type != EntryTypeEnum::Numeric
+			|| entry.Code != 190 || Decoder::ReadUnsigned(entry, value) != ResultEnum::Success || value != 7) return false;
+		if (decoder.Next(entry) != ResultEnum::Success || entry.Type != EntryTypeEnum::Numeric
+			|| entry.Code != 250 || entry.Size != 1
+			|| Decoder::ReadUnsigned(entry, value) != ResultEnum::Success || value != 42) return false;
+		if (decoder.Next(entry) != ResultEnum::End) return false;
+
+		for (uint8_t reservedMeta = static_cast<uint8_t>(MetaEnum::EnumCount);
+			reservedMeta <= WireBand::MetaEnd; ++reservedMeta)
+		{
+			const uint8_t reservedStream[] = { 1, reservedMeta, 0 };
+			Decoder reservedDecoder(reservedStream, sizeof(reservedStream));
+			if (reservedDecoder.ReadVersion(version) != ResultEnum::Success
+				|| reservedDecoder.Next(entry) != ResultEnum::InvalidArgument
+				|| reservedDecoder.Next(entry) != ResultEnum::InvalidArgument) return false;
+		}
+		return true;
 	}
 
 	inline bool NonMinimalAndRetry()
 	{
-		const uint8_t bytes[] = {1, CounterCode, 0x81, 0x00, TemperatureDifferenceCode, 0xff, 0x7f};
+		const uint8_t bytes[] = { 1, CounterCode, 0x81, 0x00, TemperatureDifferenceCode, 0xff, 0x7f };
 		Decoder decoder(bytes, sizeof(bytes));
 		EntryStruct entry{};
 		uint64_t version = 0, unsignedValue = 0;
@@ -233,8 +269,8 @@ namespace CompactFieldStreamTests
 			|| Decoder::ReadSigned(entry, signedValue) != ResultEnum::Success || signedValue != -1
 			|| decoder.Next(entry) != ResultEnum::End) return false;
 
-		const uint8_t bounded[] = {1, CounterCode, 0x81, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x00,
-			TemperatureDifferenceCode, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x7f};
+		const uint8_t bounded[] = { 1, CounterCode, 0x81, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x00,
+			TemperatureDifferenceCode, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x7f };
 		Decoder boundedDecoder(bounded, sizeof(bounded));
 		if (boundedDecoder.ReadVersion(version) != ResultEnum::Success
 			|| boundedDecoder.Next(entry) != ResultEnum::Success || entry.Code != CounterCode || entry.Size != 10
@@ -243,7 +279,7 @@ namespace CompactFieldStreamTests
 			|| Decoder::ReadSigned(entry, signedValue) != ResultEnum::Success || signedValue != -1
 			|| boundedDecoder.Next(entry) != ResultEnum::End) return false;
 
-		uint8_t truncated[] = {1, CounterCode, 0x80};
+		uint8_t truncated[] = { 1, CounterCode, 0x80 };
 		Decoder retry(truncated, sizeof(truncated));
 		if (retry.ReadVersion(version) != ResultEnum::Success || retry.Next(entry) != ResultEnum::Truncated
 			|| retry.Next(entry) != ResultEnum::Truncated) return false;
@@ -256,40 +292,40 @@ namespace CompactFieldStreamTests
 	inline bool DecoderErrors()
 	{
 		EntryStruct entry{};
-		const uint8_t noVersion[] = {1, 0};
+		const uint8_t noVersion[] = { 1, 0 };
 		Decoder state(noVersion, sizeof(noVersion));
 		if (state.Next(entry) != ResultEnum::InvalidState) return false;
 
-		const uint8_t truncatedVersion[] = {0x80};
+		const uint8_t truncatedVersion[] = { 0x80 };
 		Decoder truncated(truncatedVersion, sizeof(truncatedVersion));
 		uint64_t version = 0;
 		if (truncated.ReadVersion(version) != ResultEnum::Truncated) return false;
-		const uint8_t overflowVersion[] = {0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0x02};
+		const uint8_t overflowVersion[] = { 0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0x02 };
 		Decoder versionOverflow(overflowVersion, sizeof(overflowVersion));
 		if (versionOverflow.ReadVersion(version) != ResultEnum::ValueOutOfRange) return false;
 
-		const uint8_t truncatedMeta[] = {1, static_cast<uint8_t>(MetaEnum::StructureBeginId), 0x80};
+		const uint8_t truncatedMeta[] = { 1, static_cast<uint8_t>(MetaEnum::StructureBeginId), 0x80 };
 		Decoder metaTruncated(truncatedMeta, sizeof(truncatedMeta));
 		if (metaTruncated.ReadVersion(version) != ResultEnum::Success || metaTruncated.Next(entry) != ResultEnum::Truncated) return false;
-		const uint8_t overflowMeta[] = {1, static_cast<uint8_t>(MetaEnum::StructureBeginId),
-			0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0x02};
+		const uint8_t overflowMeta[] = { 1, static_cast<uint8_t>(MetaEnum::StructureBeginId),
+			0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0x02 };
 		Decoder metaOverflow(overflowMeta, sizeof(overflowMeta));
 		if (metaOverflow.ReadVersion(version) != ResultEnum::Success || metaOverflow.Next(entry) != ResultEnum::ValueOutOfRange) return false;
 
-		const uint8_t truncatedNumber[] = {1, CounterCode, 0x80};
+		const uint8_t truncatedNumber[] = { 1, CounterCode, 0x80 };
 		Decoder numberTruncated(truncatedNumber, sizeof(truncatedNumber));
 		if (numberTruncated.ReadVersion(version) != ResultEnum::Success || numberTruncated.Next(entry) != ResultEnum::Truncated) return false;
-		const uint8_t overflowNumber[] = {1, CounterCode,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0x02};
+		const uint8_t overflowNumber[] = { 1, CounterCode,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0x02 };
 		Decoder numberOverflow(overflowNumber, sizeof(overflowNumber));
 		if (numberOverflow.ReadVersion(version) != ResultEnum::Success || numberOverflow.Next(entry) != ResultEnum::ValueOutOfRange) return false;
 
-		const uint8_t endAtRoot[] = {1, static_cast<uint8_t>(MetaEnum::StructureEnd)};
+		const uint8_t endAtRoot[] = { 1, static_cast<uint8_t>(MetaEnum::StructureEnd) };
 		Decoder invalidEnd(endAtRoot, sizeof(endAtRoot));
 		if (invalidEnd.ReadVersion(version) != ResultEnum::Success || invalidEnd.Next(entry) != ResultEnum::InvalidStructure) return false;
-		const uint8_t separatorAtRoot[] = {1, static_cast<uint8_t>(MetaEnum::StructureSeparator)};
+		const uint8_t separatorAtRoot[] = { 1, static_cast<uint8_t>(MetaEnum::StructureSeparator) };
 		Decoder invalidSeparator(separatorAtRoot, sizeof(separatorAtRoot));
 		if (invalidSeparator.ReadVersion(version) != ResultEnum::Success || invalidSeparator.Next(entry) != ResultEnum::InvalidStructure) return false;
-		const uint8_t unclosed[] = {1, static_cast<uint8_t>(MetaEnum::StructureBegin)};
+		const uint8_t unclosed[] = { 1, static_cast<uint8_t>(MetaEnum::StructureBegin) };
 		Decoder missingEnd(unclosed, sizeof(unclosed));
 		if (missingEnd.ReadVersion(version) != ResultEnum::Success || missingEnd.Next(entry) != ResultEnum::Success
 			|| missingEnd.Next(entry) != ResultEnum::Truncated) return false;
@@ -298,11 +334,11 @@ namespace CompactFieldStreamTests
 
 	inline bool AtomicWritesAndState()
 	{
-		uint8_t tooSmallBytes[] = {0xaa};
+		uint8_t tooSmallBytes[] = { 0xaa };
 		Encoder tooSmall(tooSmallBytes, sizeof(tooSmallBytes));
 		if (tooSmall.WriteVersion(128) != ResultEnum::BufferTooSmall || tooSmall.GetSize() != 0 || tooSmallBytes[0] != 0xaa) return false;
 
-		uint8_t bytes[] = {0xaa,0xaa,0xaa};
+		uint8_t bytes[] = { 0xaa,0xaa,0xaa };
 		Encoder encoder(bytes, sizeof(bytes));
 		if (encoder.WriteUnsigned(CounterCode, 1) != ResultEnum::InvalidState || encoder.GetSize() != 0
 			|| encoder.WriteVersion(1) != ResultEnum::Success || encoder.WriteMeta(static_cast<MetaEnum>(5)) != ResultEnum::InvalidArgument
@@ -311,7 +347,7 @@ namespace CompactFieldStreamTests
 			|| encoder.GetSize() != 1 || bytes[1] != 0xaa || bytes[2] != 0xaa
 			|| encoder.WriteMeta(MetaEnum::StructureEnd) != ResultEnum::InvalidStructure || encoder.GetSize() != 1) return false;
 
-		uint8_t entryBytes[] = {0xaa,0xaa};
+		uint8_t entryBytes[] = { 0xaa,0xaa };
 		Encoder entryTooSmall(entryBytes, sizeof(entryBytes));
 		if (entryTooSmall.WriteVersion(1) != ResultEnum::Success
 			|| entryTooSmall.WriteUnsigned(CounterCode, 128) != ResultEnum::BufferTooSmall
@@ -331,7 +367,7 @@ namespace CompactFieldStreamTests
 		static_assert(FixedEncoder<8>::GetCapacity() == 8, "Fixed encoder capacity mismatch.");
 		if (encoder.GetSize() != 0 || encoder.WriteVersion(1) != ResultEnum::Success
 			|| encoder.WriteUnsigned(CounterCode, 128) != ResultEnum::Success || encoder.Finish() != ResultEnum::Success) return false;
-		const uint8_t expected[] = {1, CounterCode, 0x80, 1};
+		const uint8_t expected[] = { 1, CounterCode, 0x80, 1 };
 		if (!EqualBytes(encoder.GetData(), encoder.GetSize(), expected, sizeof(expected))) return false;
 
 		FixedDecoder<8> decoder;
@@ -350,8 +386,8 @@ namespace CompactFieldStreamTests
 	{
 		const uint8_t textCode = static_cast<uint8_t>(NumericEnum::Utf8);
 		const uint8_t arrayCode = static_cast<uint8_t>(NumericEnum::ByteArray);
-		const char text[] = {'A', static_cast<char>(0xc3), static_cast<char>(0xa9), 0};
-		const uint8_t binary[] = {0, 0xff, 0x80};
+		const char text[] = { 'A', static_cast<char>(0xc3), static_cast<char>(0xa9), 0 };
+		const uint8_t binary[] = { 0, 0xff, 0x80 };
 		uint8_t bytes[24]{};
 		Encoder encoder(bytes, sizeof(bytes));
 		if (encoder.WriteVersion(1) != ResultEnum::Success
@@ -361,8 +397,8 @@ namespace CompactFieldStreamTests
 			|| encoder.WriteByteArray(nullptr, 0) != ResultEnum::Success
 			|| encoder.WriteUnsigned(CounterCode, 42) != ResultEnum::Success
 			|| encoder.Finish() != ResultEnum::Success) return false;
-		const uint8_t expected[] = {1, 4, 4, 'A', 0xc3, 0xa9, 0, 5, 3, 0, 0xff, 0x80,
-			4, 0, 5, 0, CounterCode, 42};
+		const uint8_t expected[] = { 1, textCode, 4, 'A', 0xc3, 0xa9, 0, arrayCode, 3, 0, 0xff, 0x80,
+			textCode, 0, arrayCode, 0, CounterCode, 42 };
 		if (!EqualBytes(bytes, encoder.GetSize(), expected, sizeof(expected))) return false;
 		Decoder decoder(bytes, encoder.GetSize());
 		uint64_t version = 0, value = 0;
@@ -402,7 +438,7 @@ namespace CompactFieldStreamTests
 			|| Decoder::ReadUnsigned(entry, value) != ResultEnum::Success || value != 7
 			|| decoder.Next(entry) != ResultEnum::End) return false;
 
-		const size_t lengths[] = {0, 1, 127, 128, 255};
+		const size_t lengths[] = { 0, 1, 127, 128, 255 };
 		for (uint8_t kind = 0; kind < 2; ++kind)
 		{
 			for (size_t length : lengths)
@@ -424,11 +460,11 @@ namespace CompactFieldStreamTests
 			}
 		}
 
-		uint8_t overlap[] = {0xaa, 'a', 'b', 'c', 0xaa, 0xaa, 0xaa};
+		uint8_t overlap[] = { 0xaa, 'a', 'b', 'c', 0xaa, 0xaa, 0xaa };
 		Encoder overlapping(overlap, sizeof(overlap));
 		if (overlapping.WriteVersion(1) != ResultEnum::Success
 			|| overlapping.WriteText(reinterpret_cast<const char*>(overlap + 1), 3) != ResultEnum::Success) return false;
-		const uint8_t expected[] = {1, 4, 3, 'a', 'b', 'c'};
+		const uint8_t expected[] = { 1, static_cast<uint8_t>(NumericEnum::Utf8), 3, 'a', 'b', 'c' };
 		return EqualBytes(overlap, overlapping.GetSize(), expected, sizeof(expected));
 	}
 
@@ -437,7 +473,7 @@ namespace CompactFieldStreamTests
 		uint8_t bytes[8];
 		memset(bytes, 0xaa, sizeof(bytes));
 		Encoder encoder(bytes, sizeof(bytes));
-		const uint8_t value[] = {1, 2, 3, 4, 5, 6};
+		const uint8_t value[] = { 1, 2, 3, 4, 5, 6 };
 		const uint8_t textCode = static_cast<uint8_t>(NumericEnum::Utf8);
 		const uint8_t arrayCode = static_cast<uint8_t>(NumericEnum::ByteArray);
 		if (encoder.WriteText("x", 1) != ResultEnum::InvalidState || encoder.WriteVersion(1) != ResultEnum::Success
@@ -455,12 +491,12 @@ namespace CompactFieldStreamTests
 		if (encoder.Finish() != ResultEnum::Success || encoder.WriteText(nullptr, 0) != ResultEnum::InvalidState
 			|| encoder.WriteByteArray(nullptr, 0) != ResultEnum::InvalidState) return false;
 
-		const uint8_t complete[] = {1, arrayCode, 3, 0, 0xff, 0x80};
+		const uint8_t complete[] = { 1, arrayCode, 3, 0, 0xff, 0x80 };
 		for (size_t length = 2; length < sizeof(complete); ++length)
 		{
 			Decoder truncated(complete, length);
 			uint64_t version = 0;
-			EntryStruct entry{EntryTypeEnum::Meta, 99, 99, nullptr, 99};
+			EntryStruct entry{ EntryTypeEnum::Meta, 99, 99, nullptr, 99 };
 			if (truncated.ReadVersion(version) != ResultEnum::Success
 				|| truncated.Next(entry) != ResultEnum::Truncated || truncated.Next(entry) != ResultEnum::Truncated
 				|| entry.Type != EntryTypeEnum::Meta || entry.Code != 99 || entry.Size != 99) return false;
@@ -491,30 +527,32 @@ namespace CompactFieldStreamTests
 	inline bool LayoutGoldenVectors()
 	{
 		if (FixedComponentCount(static_cast<uint8_t>(NumericEnum::Vector2XY)) != 2
+			|| FixedComponentCount(static_cast<uint8_t>(NumericEnum::GeoLatLonE7)) != 2
 			|| FixedComponentCount(static_cast<uint8_t>(NumericEnum::Vector3XYZ)) != 3
-			|| FixedComponentCount(static_cast<uint8_t>(NumericEnum::EulerRollPitchYaw)) != 3
+			|| FixedComponentCount(static_cast<uint8_t>(NumericEnum::EulerCentiDegRPY)) != 3
+			|| FixedComponentCount(static_cast<uint8_t>(NumericEnum::DateYMD)) != 3
 			|| FixedComponentCount(static_cast<uint8_t>(NumericEnum::Vector4XYZW)) != 4
-			|| FixedComponentCount(static_cast<uint8_t>(NumericEnum::QuaternionXYZW)) != 4
+			|| FixedComponentCount(static_cast<uint8_t>(NumericEnum::QuaternionQ15XYZW)) != 4
 			|| FixedComponentCount(CounterCode) != 0
 			|| FixedComponentCount(0) != 0) return false;
 		for (uint16_t code = 0; code <= UINT8_MAX; ++code)
 		{
-			const uint8_t expected = code == static_cast<uint8_t>(NumericEnum::Vector2XY) ? 2
-				: code == static_cast<uint8_t>(NumericEnum::Vector3XYZ) || code == static_cast<uint8_t>(NumericEnum::EulerRollPitchYaw) ? 3
-				: code == static_cast<uint8_t>(NumericEnum::Vector4XYZW) || code == static_cast<uint8_t>(NumericEnum::QuaternionXYZW) ? 4 : 0;
+			const uint8_t expected = (code >= WireBand::Layout2Begin && code <= WireBand::Layout2End) ? 2
+				: (code >= WireBand::Layout3Begin && code <= WireBand::Layout3End) ? 3
+				: (code >= WireBand::Layout4Begin && code <= WireBand::Layout4End) ? 4 : 0;
 			if (FixedComponentCount(static_cast<uint8_t>(code)) != expected) return false;
 		}
-		const int64_t euler[] = {-65, 0, 64};
-		const int64_t quaternion[] = {-1, 0, 1, 128};
-		const uint8_t eulerCode = static_cast<uint8_t>(NumericEnum::EulerRollPitchYaw);
-		const uint8_t quaternionCode = static_cast<uint8_t>(NumericEnum::QuaternionXYZW);
+		const int64_t euler[] = { -65, 0, 64 };
+		const int64_t quaternion[] = { -1, 0, 1, 128 };
+		const uint8_t eulerCode = static_cast<uint8_t>(NumericEnum::EulerCentiDegRPY);
+		const uint8_t quaternionCode = static_cast<uint8_t>(NumericEnum::QuaternionQ15XYZW);
 		uint8_t bytes[32]{};
 		Encoder encoder(bytes, sizeof(bytes));
 		if (encoder.WriteVersion(1) != ResultEnum::Success
 			|| encoder.WriteSignedLayout(eulerCode, euler, 3) != ResultEnum::Success
 			|| encoder.WriteSignedLayout(quaternionCode, quaternion, 4) != ResultEnum::Success
 			|| encoder.Finish() != ResultEnum::Success) return false;
-		const uint8_t expected[] = {1, eulerCode, 0xbf, 0x7f, 0, 0xc0, 0, quaternionCode, 0x7f, 0, 1, 0x80, 1};
+		const uint8_t expected[] = { 1, eulerCode, 0xbf, 0x7f, 0, 0xc0, 0, quaternionCode, 0x7f, 0, 1, 0x80, 1 };
 		if (!EqualBytes(bytes, encoder.GetSize(), expected, sizeof(expected))) return false;
 		Decoder decoder(bytes, encoder.GetSize());
 		uint64_t version = 0;
@@ -534,10 +572,10 @@ namespace CompactFieldStreamTests
 
 	inline bool LayoutEndpoints()
 	{
-		const uint8_t layoutCodes[] = {static_cast<uint8_t>(NumericEnum::Vector2XY),
-			static_cast<uint8_t>(NumericEnum::Vector3XYZ), static_cast<uint8_t>(NumericEnum::Vector4XYZW)};
-		const uint64_t unsignedValues[] = {0, UINT64_MAX, 128, 127};
-		const int64_t signedValues[] = {INT64_MIN, INT64_MAX, -65, 64};
+		const uint8_t layoutCodes[] = { static_cast<uint8_t>(NumericEnum::Vector2XY),
+			static_cast<uint8_t>(NumericEnum::Vector3XYZ), static_cast<uint8_t>(NumericEnum::Vector4XYZW) };
+		const uint64_t unsignedValues[] = { 0, UINT64_MAX, 128, 127 };
+		const int64_t signedValues[] = { INT64_MIN, INT64_MAX, -65, 64 };
 		for (uint8_t count = 2; count <= 4; ++count)
 		{
 			uint8_t bytes[96]{};
@@ -568,8 +606,8 @@ namespace CompactFieldStreamTests
 	inline bool LayoutErrors()
 	{
 		const uint8_t layoutCode = static_cast<uint8_t>(NumericEnum::Vector2XY);
-		const uint64_t unsignedValues[] = {1, 128, UINT64_MAX, 0, 7};
-		const int64_t signedValues[] = {1, -65, INT64_MIN, 0, 7};
+		const uint64_t unsignedValues[] = { 1, 128, UINT64_MAX, 0, 7 };
+		const int64_t signedValues[] = { 1, -65, INT64_MIN, 0, 7 };
 		uint8_t bytes[32];
 		memset(bytes, 0xaa, sizeof(bytes));
 		Encoder encoder(bytes, sizeof(bytes));
@@ -607,7 +645,7 @@ namespace CompactFieldStreamTests
 			for (size_t i = 1; i < sizeof(small); ++i) if (small[i] != 0xaa) return false;
 		}
 
-		const uint8_t complete[] = {1, static_cast<uint8_t>(NumericEnum::Vector4XYZW), 1, 0x80, 1, 2, 3};
+		const uint8_t complete[] = { 1, static_cast<uint8_t>(NumericEnum::Vector4XYZW), 1, 0x80, 1, 2, 3 };
 		for (size_t length = 2; length < sizeof(complete); ++length)
 		{
 			Decoder truncated(complete, length);
@@ -618,7 +656,7 @@ namespace CompactFieldStreamTests
 				|| truncated.Next(entry) != ResultEnum::Truncated) return false;
 		}
 
-		uint8_t retryBytes[] = {1, layoutCode, 1, 0x80};
+		uint8_t retryBytes[] = { 1, layoutCode, 1, 0x80 };
 		Decoder retry(retryBytes, sizeof(retryBytes));
 		uint64_t version = 0, retriedValues[2]{};
 		EntryStruct entry{};
@@ -630,7 +668,7 @@ namespace CompactFieldStreamTests
 			|| Decoder::ReadUnsignedLayout(entry, retriedValues, 2) != ResultEnum::Success
 			|| retriedValues[0] != 1 || retriedValues[1] != 2 || retry.Next(entry) != ResultEnum::End) return false;
 
-		uint8_t malformedBytes[] = {1, layoutCode, 1, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x02};
+		uint8_t malformedBytes[] = { 1, layoutCode, 1, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x02 };
 		Decoder malformed(malformedBytes, sizeof(malformedBytes));
 		if (malformed.ReadVersion(version) != ResultEnum::Success
 			|| malformed.Next(entry) != ResultEnum::ValueOutOfRange
@@ -646,17 +684,17 @@ namespace CompactFieldStreamTests
 	inline bool LayoutReaderErrors()
 	{
 		const uint8_t layoutCode = static_cast<uint8_t>(NumericEnum::Vector2XY);
-		const uint8_t unsignedOverflow[] = {0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x02};
-		const uint8_t signedOverflow[] = {0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x01};
-		const uint8_t malformed[] = {0x80}, trailing[] = {1, 2, 3}, valid[] = {1, 2};
-		EntryStruct badUnsigned{EntryTypeEnum::Layout, layoutCode, 2, unsignedOverflow, sizeof(unsignedOverflow)};
-		EntryStruct badSigned{EntryTypeEnum::Layout, layoutCode, 2, signedOverflow, sizeof(signedOverflow)};
-		EntryStruct bad{EntryTypeEnum::Layout, layoutCode, 2, malformed, sizeof(malformed)};
-		EntryStruct extra{EntryTypeEnum::Layout, layoutCode, 2, trailing, sizeof(trailing)};
-		EntryStruct good{EntryTypeEnum::Layout, layoutCode, 2, valid, sizeof(valid)};
-		EntryStruct scalar{EntryTypeEnum::Numeric, layoutCode, 2, valid, sizeof(valid)};
-		uint64_t unsignedResult[] = {91, 92, 93};
-		int64_t signedResult[] = {91, 92, 93};
+		const uint8_t unsignedOverflow[] = { 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x02 };
+		const uint8_t signedOverflow[] = { 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x01 };
+		const uint8_t malformed[] = { 0x80 }, trailing[] = { 1, 2, 3 }, valid[] = { 1, 2 };
+		EntryStruct badUnsigned{ EntryTypeEnum::Layout, layoutCode, 2, unsignedOverflow, sizeof(unsignedOverflow) };
+		EntryStruct badSigned{ EntryTypeEnum::Layout, layoutCode, 2, signedOverflow, sizeof(signedOverflow) };
+		EntryStruct bad{ EntryTypeEnum::Layout, layoutCode, 2, malformed, sizeof(malformed) };
+		EntryStruct extra{ EntryTypeEnum::Layout, layoutCode, 2, trailing, sizeof(trailing) };
+		EntryStruct good{ EntryTypeEnum::Layout, layoutCode, 2, valid, sizeof(valid) };
+		EntryStruct scalar{ EntryTypeEnum::Numeric, layoutCode, 2, valid, sizeof(valid) };
+		uint64_t unsignedResult[] = { 91, 92, 93 };
+		int64_t signedResult[] = { 91, 92, 93 };
 		if (Decoder::ReadUnsignedLayout(badUnsigned, unsignedResult, 2) == ResultEnum::Success
 			|| Decoder::ReadSignedLayout(badSigned, signedResult, 2) == ResultEnum::Success
 			|| Decoder::ReadUnsignedLayout(bad, unsignedResult, 2) == ResultEnum::Success
@@ -677,7 +715,7 @@ namespace CompactFieldStreamTests
 	inline bool LayoutFixedBuffers()
 	{
 		const uint8_t code = static_cast<uint8_t>(NumericEnum::Vector2XY);
-		const uint64_t values[] = {1, 128};
+		const uint64_t values[] = { 1, 128 };
 		FixedEncoder<4> limited;
 		if (limited.WriteVersion(1) != ResultEnum::Success
 			|| limited.WriteUnsignedLayout(code, values, 2) != ResultEnum::BufferTooSmall
@@ -686,7 +724,7 @@ namespace CompactFieldStreamTests
 		if (encoder.WriteVersion(1) != ResultEnum::Success
 			|| encoder.WriteUnsignedLayout(code, values, 2) != ResultEnum::Success
 			|| encoder.WriteUnsigned(CounterCode, 7) != ResultEnum::Success || encoder.Finish() != ResultEnum::Success) return false;
-		const uint8_t expected[] = {1, code, 1, 0x80, 1, CounterCode, 7};
+		const uint8_t expected[] = { 1, code, 1, 0x80, 1, CounterCode, 7 };
 		if (!EqualBytes(encoder.GetData(), encoder.GetSize(), expected, sizeof(expected))) return false;
 		FixedDecoder<7> decoder;
 		memcpy(decoder.GetData(), encoder.GetData(), encoder.GetSize());

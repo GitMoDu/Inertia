@@ -32,7 +32,7 @@ using ReportSchema = Schema::Object<
 			Schema::Scalar<MotorReport, uint16_t, &MotorReport::temperature,
 						   static_cast<uint8_t>(NumericEnum::TemperatureCentiKelvin)>,
 			Schema::Scalar<MotorReport, int16_t, &MotorReport::temperatureChange,
-						   static_cast<uint8_t>(NumericEnum::TemperatureDifferenceCentiKelvin)>>>>;
+						   static_cast<uint8_t>(NumericEnum::TemperatureDeltaCentiKelvin)>>>>;
 
 static bool ManualEncode(Encoder &e, const Report &r)
 {
@@ -43,7 +43,7 @@ static bool ManualEncode(Encoder &e, const Report &r)
 		   e.WriteUnsigned(static_cast<uint8_t>(NumericEnum::Index), r.device.motor.index) == ResultEnum::Success &&
 		   e.WriteUnsigned(static_cast<uint8_t>(NumericEnum::TemperatureCentiKelvin), r.device.motor.temperature) ==
 			   ResultEnum::Success &&
-		   e.WriteSigned(static_cast<uint8_t>(NumericEnum::TemperatureDifferenceCentiKelvin),
+		   e.WriteSigned(static_cast<uint8_t>(NumericEnum::TemperatureDeltaCentiKelvin),
 						 r.device.motor.temperatureChange) == ResultEnum::Success &&
 		   e.WriteMeta(MetaEnum::StructureEnd) == ResultEnum::Success &&
 		   e.WriteMeta(MetaEnum::StructureEnd) == ResultEnum::Success && e.Finish() == ResultEnum::Success;
@@ -65,7 +65,7 @@ static bool ManualDecode(Decoder &d, Report &r)
 		Decoder::ReadUnsigned(e, index) != ResultEnum::Success || index > UINT8_MAX ||
 		!Next<EntryTypeEnum::Numeric, static_cast<uint8_t>(NumericEnum::TemperatureCentiKelvin)>(d, e) ||
 		Decoder::ReadUnsigned(e, temperature) != ResultEnum::Success || temperature > UINT16_MAX ||
-		!Next<EntryTypeEnum::Numeric, static_cast<uint8_t>(NumericEnum::TemperatureDifferenceCentiKelvin)>(d, e) ||
+		!Next<EntryTypeEnum::Numeric, static_cast<uint8_t>(NumericEnum::TemperatureDeltaCentiKelvin)>(d, e) ||
 		Decoder::ReadSigned(e, change) != ResultEnum::Success || change < INT16_MIN || change > INT16_MAX ||
 		!Next<EntryTypeEnum::Meta, static_cast<uint8_t>(MetaEnum::StructureEnd)>(d, e) ||
 		!Next<EntryTypeEnum::Meta, static_cast<uint8_t>(MetaEnum::StructureEnd)>(d, e) || d.Next(e) != ResultEnum::End)
@@ -86,7 +86,7 @@ void setup()
 {
 	Serial.begin(115200);
 	const Report source = {{42, {2, 29815, -125}}};
-	const uint8_t expected[] = {1, 3, 1, 9, 42, 3, 9, 12, 2, 33, 0xf7, 0xe8, 1, 35, 0x83, 0x7f, 1, 1};
+	const uint8_t expected[] = {1, 3, 1, 43, 42, 3, 73, 44, 2, 124, 0xf7, 0xe8, 1, 125, 0x83, 0x7f, 1, 1};
 	FixedEncoder<40> manual, automatic;
 	bool ok = ManualEncode(manual, source) && ReportSchema::Encode(automatic, source).IsSuccess();
 	ok = ok && manual.GetSize() == sizeof(expected) && automatic.GetSize() == sizeof(expected) &&

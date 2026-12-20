@@ -138,10 +138,8 @@ namespace Inertia
 				{
 					static_assert(Detail::Integer<T>::Value && sizeof(T) <= sizeof(uint64_t),
 								  "Scalar requires an integer type of at most 64 bits (not bool or char).");
-					static_assert(code >= static_cast<uint8_t>(MetaEnum::EnumCount) &&
-									  !Vocabulary::IsLengthDelimited(code) &&
-									  Vocabulary::FixedComponentCount(code) == 0,
-								  "Scalar requires a scalar numeric code.");
+					static_assert(IsScalarCode(code),
+								  "Scalar requires a scalar numeric code (40..255).");
 					using Codec = Detail::IntegerCodec<(T(-1) < T(0))>;
 					static Result Write(Encoder &encoder, const Owner &object)
 					{

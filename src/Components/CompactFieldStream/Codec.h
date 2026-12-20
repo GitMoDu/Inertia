@@ -70,8 +70,8 @@ namespace Inertia
 				ResultEnum WriteLayout(uint8_t code, const T* values, size_t count)
 				{
 					if (!HasVersion || Finished) return ResultEnum::InvalidState;
-					const uint8_t expected = Vocabulary::FixedComponentCount(code);
-					if (code < static_cast<uint8_t>(MetaEnum::EnumCount) || values == nullptr || expected == 0 || count != expected)
+					const uint8_t expected = FixedLayoutComponentCount(code);
+					if (values == nullptr || expected == 0 || count != expected)
 						return ResultEnum::InvalidArgument;
 					uint8_t encoded[4 * 10];
 					size_t length = 0;
@@ -89,9 +89,10 @@ namespace Inertia
 					return ResultEnum::Success;
 				}
 
-				ResultEnum WriteBytes(uint8_t code, const void* data, size_t length)
+				ResultEnum WriteBytesInternal(uint8_t code, const void* data, size_t length)
 				{
 					if (!HasVersion || Finished) return ResultEnum::InvalidState;
+					if (!IsLengthDelimitedCode(code)) return ResultEnum::InvalidArgument;
 					if (length > UINT8_MAX) return ResultEnum::ValueOutOfRange;
 					if (data == nullptr && length != 0) return ResultEnum::InvalidArgument;
 					const ResultEnum result = Check(2 + length);
@@ -175,7 +176,7 @@ namespace Inertia
 				ResultEnum WriteUnsigned(uint8_t code, uint64_t value)
 				{
 					if (!HasVersion || Finished) return ResultEnum::InvalidState;
-					if (code < static_cast<uint8_t>(MetaEnum::EnumCount) || Vocabulary::FixedComponentCount(code) != 0 || Vocabulary::IsLengthDelimited(code)) return ResultEnum::InvalidArgument;
+					if (!IsScalarCode(code)) return ResultEnum::InvalidArgument;
 					return WriteValue<Detail::UnsignedCodec>(code, value);
 				}
 
@@ -187,7 +188,7 @@ namespace Inertia
 				ResultEnum WriteSigned(uint8_t code, int64_t value)
 				{
 					if (!HasVersion || Finished) return ResultEnum::InvalidState;
-					if (code < static_cast<uint8_t>(MetaEnum::EnumCount) || Vocabulary::FixedComponentCount(code) != 0 || Vocabulary::IsLengthDelimited(code)) return ResultEnum::InvalidArgument;
+					if (!IsScalarCode(code)) return ResultEnum::InvalidArgument;
 					return WriteValue<Detail::SignedCodec>(code, value);
 				}
 
@@ -196,14 +197,24 @@ namespace Inertia
 					return WriteSigned(static_cast<uint8_t>(code), value);
 				}
 
+				ResultEnum WriteBytes(uint8_t code, const void* data, size_t length)
+				{
+					return WriteBytesInternal(code, data, length);
+				}
+
+				ResultEnum WriteBytes(Vocabulary::NumericEnum code, const void* data, size_t length)
+				{
+					return WriteBytesInternal(static_cast<uint8_t>(code), data, length);
+				}
+
 				ResultEnum WriteText(const char* text, size_t length)
 				{
-					return WriteBytes(static_cast<uint8_t>(Vocabulary::NumericEnum::Utf8), text, length);
+					return WriteBytesInternal(static_cast<uint8_t>(Vocabulary::NumericEnum::Utf8), text, length);
 				}
 
 				ResultEnum WriteByteArray(const uint8_t* data, size_t length)
 				{
-					return WriteBytes(static_cast<uint8_t>(Vocabulary::NumericEnum::ByteArray), data, length);
+					return WriteBytesInternal(static_cast<uint8_t>(Vocabulary::NumericEnum::ByteArray), data, length);
 				}
 
 				ResultEnum WriteUnsignedLayout(uint8_t code, const uint64_t* values, size_t count)
@@ -283,7 +294,7 @@ namespace Inertia
 					if (!HasVersion) return ResultEnum::InvalidState;
 					if (Offset == Length) return Depth == 0 ? ResultEnum::End : ResultEnum::Truncated;
 					const uint8_t code = Buffer[Offset];
-					if (Vocabulary::IsLengthDelimited(code))
+					if (IsLengthDelimitedCode(code))
 					{
 						const size_t available = Length - Offset - 1;
 						if (available == 0) return ResultEnum::Truncated;
@@ -293,7 +304,7 @@ namespace Inertia
 						Offset += 2 + size;
 						return ResultEnum::Success;
 					}
-					const uint8_t count = Vocabulary::FixedComponentCount(code);
+					const uint8_t count = FixedLayoutComponentCount(code);
 					if (count != 0)
 					{
 						const uint8_t* data = Buffer + Offset + 1;
@@ -310,7 +321,9 @@ namespace Inertia
 						Offset += 1 + size;
 						return ResultEnum::Success;
 					}
-					const bool meta = code < static_cast<uint8_t>(MetaEnum::EnumCount);
+					const bool meta = IsMetaCode(code);
+					if (meta && !IsDefinedMetaCode(code))
+						return ResultEnum::InvalidArgument;
 					const bool begin = meta && Detail::IsBegin(code);
 					if (begin && Depth == SIZE_MAX) return ResultEnum::ValueOutOfRange;
 					if (meta && (code == static_cast<uint8_t>(MetaEnum::StructureEnd) || code == static_cast<uint8_t>(MetaEnum::StructureSeparator)) && Depth == 0)

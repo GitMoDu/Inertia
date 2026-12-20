@@ -188,7 +188,7 @@ struct OdometerSubtreeCodec
 		if (result == Cfs::ResultEnum::Success)
 			result = encoder.WriteUnsigned(Cfs::Vocabulary::NumericEnum::Counter, value.BootCounter);
 		if (result == Cfs::ResultEnum::Success)
-			result = encoder.WriteUnsigned(Cfs::Vocabulary::NumericEnum::Uptime, value.UpTimeSeconds);
+			result = encoder.WriteUnsigned(Cfs::Vocabulary::NumericEnum::DurationSeconds, value.UpTimeSeconds);
 		if (result == Cfs::ResultEnum::Success)
 			result = encoder.EndStructure();
 		return Cfs::Schema::FromCodec(result);
@@ -198,7 +198,7 @@ struct OdometerSubtreeCodec
 	{
 		using Fields = Cfs::Schema::Fields<
 			Cfs::Schema::Scalar<Odometer, uint64_t, &Odometer::BootCounter, static_cast<uint8_t>(Cfs::Vocabulary::NumericEnum::Counter)>,
-			Cfs::Schema::Scalar<Odometer, uint64_t, &Odometer::UpTimeSeconds, static_cast<uint8_t>(Cfs::Vocabulary::NumericEnum::Uptime)>>;
+			Cfs::Schema::Scalar<Odometer, uint64_t, &Odometer::UpTimeSeconds, static_cast<uint8_t>(Cfs::Vocabulary::NumericEnum::DurationSeconds)>>;
 
 		Cfs::EntryStruct entry{};
 		Cfs::Schema::Result result = Cfs::Schema::Detail::Expect<Cfs::EntryTypeEnum::Meta,
@@ -229,7 +229,7 @@ static bool RunCfsSchemaChecks()
 	MockBackend backend;
 	BufferedOutput<MockBackend, 32> output(backend);
 	Telemetry value = { { { 2026, 12, 20 }, 42, 300 }, 29815 };
-	const uint8_t expected[] = { 1, 3, 5, 9, 42, 11, 0xac, 2, 1, 33, 0xf7, 0xe8, 1 };
+	const uint8_t expected[] = { 1, 3, 8, 43, 42, 64, 0xac, 2, 1, 124, 0xf7, 0xe8, 1 };
 
 	uint8_t* buffer = output.BeginPayload();
 	CHECK(buffer != nullptr);
