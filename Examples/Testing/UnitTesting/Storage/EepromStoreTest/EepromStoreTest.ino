@@ -46,8 +46,7 @@ struct VersionedV1Codec : Codec<VersionedV1Record, HeaderStruct, 1>
 };
 using VersionedDispatcher = Inertia::Components::Storage::VersionedRecord::Internal::CodecDispatcher<
 	VersionedCurrentCodec, VersionedV1Codec>;
-constexpr size_t VersionedCapacity = Inertia::Components::Storage::VersionedRecord::Internal::MaximumRecordSize<
-	VersionedCurrentCodec, VersionedV1Codec>::Value;
+constexpr size_t VersionedCapacity = 16;
 using VersionedStore = VersionedRecordStore<VersionedCurrentCodec, VersionedDispatcher,
 	VersionedCapacity, false, 1, 320>;
 using AsyncVersionedStore = VersionedRecordStore<VersionedCurrentCodec, VersionedDispatcher,
@@ -114,6 +113,23 @@ bool TestJournalStartsEmptyAndSavesSnapshot()
 	const JournalStore::LoadResult loaded = journal.Load();
 	return loaded.HasSnapshot() && loaded.Sequence == 1
 		&& loaded.Value.Sequence == expected.Sequence && loaded.Value.Value == expected.Value;
+}
+
+bool TestJournalRejectsCorruptStorage()
+{
+	EmbeddedEEPROM::EraseEEPROM();
+	JournalStore journal;
+	TestRecord record{};
+	record.Sequence = 42;
+	if (!journal.Save(record)) { return false; }
+	const uint16_t address = JournalStore::Base + sizeof(uint32_t);
+	const uint8_t damaged = EmbeddedEEPROM::ReadBlock(address) ^ 1;
+	EmbeddedEEPROM::WriteBlock(address, damaged);
+	JournalStore::SaveOperation operation;
+	return journal.Load().Status == JournalStore::LoadStatus::NoValidSnapshot
+		&& !journal.Save(record) && !journal.BeginSave(record, operation)
+		&& !EmbeddedEEPROM::IsAsyncOperationActive()
+		&& EmbeddedEEPROM::ReadBlock(address) == damaged;
 }
 
 bool TestJournalRotatesAndRecoversPreviousValidSnapshot()
@@ -756,6 +772,7 @@ void setup()
 	Serial.begin(115200);
 	Report(F("CRC-checked EEPROM store reads back written data"), TestStoreRoundTrip());
 	Report(F("EEPROM snapshot journal starts empty and saves a snapshot"), TestJournalStartsEmptyAndSavesSnapshot());
+	Report(F("corrupt EEPROM journal refuses both save paths"), TestJournalRejectsCorruptStorage());
 	Report(F("EEPROM snapshot journal rotates and recovers the previous valid snapshot"),
 		TestJournalRotatesAndRecoversPreviousValidSnapshot());
 	Report(F("EEPROM snapshot journal persists a versioned-record envelope"), TestVersionedEnvelopeInEepromJournal());

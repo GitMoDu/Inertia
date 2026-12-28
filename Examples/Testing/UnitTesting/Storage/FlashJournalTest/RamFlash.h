@@ -42,8 +42,14 @@ public:
 	static bool ProgramHalfWord(const uint32_t address, const uint16_t value)
 	{
 		++ProgramOperationCount();
-		if (!IsAddressValid(address) || WritesUntilFailure() == 0)
+		if (!IsAddressValid(address))
 			return false;
+		if (WritesUntilFailure() == 0)
+		{
+			if (TearProgramming())
+				Words()[(address - GetFlashBaseAddress()) / 2] &= value | ~TearProgramMask();
+			return false;
+		}
 		if (WritesUntilFailure() > 0)
 			--WritesUntilFailure();
 
@@ -59,13 +65,17 @@ public:
 		++EraseOperationCount();
 		if (address < GetFlashBaseAddress()
 			|| (address - GetFlashBaseAddress()) % PageSizeBytes != 0
-			|| address + PageSizeBytes > GetFlashBaseAddress() + PageSizeBytes * PageCount
-			|| ErasesUntilFailure() == 0)
+			|| address + PageSizeBytes > GetFlashBaseAddress() + PageSizeBytes * PageCount)
 			return false;
+		const size_t firstWord = (address - GetFlashBaseAddress()) / 2;
+		if (ErasesUntilFailure() == 0)
+		{
+			for (size_t index = 0; index < TornEraseWords(); ++index)
+				Words()[firstWord + index] = 0xFFFF;
+			return false;
+		}
 		if (ErasesUntilFailure() > 0)
 			--ErasesUntilFailure();
-
-		const size_t firstWord = (address - GetFlashBaseAddress()) / 2;
 		for (size_t index = 0; index < PageSizeBytes / 2; ++index)
 			Words()[firstWord + index] = 0xFFFF;
 		++PageEraseCount()[(address - GetFlashBaseAddress()) / PageSizeBytes];
@@ -78,6 +88,9 @@ public:
 			Words()[index] = 0xFFFF;
 		WritesUntilFailure() = -1;
 		ErasesUntilFailure() = -1;
+		TearProgramming() = false;
+		TearProgramMask() = 0;
+		TornEraseWords() = 0;
 		StorageAvailable() = true;
 		ProgramOperationCount() = 0;
 		EraseOperationCount() = 0;
@@ -98,6 +111,17 @@ public:
 	static void FailAfterErases(const int32_t erases)
 	{
 		ErasesUntilFailure() = erases;
+	}
+
+	static void TearFailedProgram(const uint16_t mask)
+	{
+		TearProgramming() = true;
+		TearProgramMask() = mask;
+	}
+
+	static void TearFailedErase(const uint16_t words)
+	{
+		TornEraseWords() = words <= PageSizeBytes / 2 ? words : PageSizeBytes / 2;
 	}
 
 	static uint32_t GetPageEraseCount(const uint16_t pageIndex)
@@ -135,6 +159,10 @@ public:
 	}
 
 private:
+	static bool& TearProgramming() { static bool enabled = false; return enabled; }
+	static uint16_t& TearProgramMask() { static uint16_t mask = 0; return mask; }
+	static uint16_t& TornEraseWords() { static uint16_t words = 0; return words; }
+
 	static uint16_t* Words()
 	{
 		static uint16_t words[WordCount];

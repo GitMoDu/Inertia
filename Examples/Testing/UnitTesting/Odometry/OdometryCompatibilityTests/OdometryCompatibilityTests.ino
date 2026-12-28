@@ -46,7 +46,9 @@ void setup()
 	RunTest(F("unrecoverable journal damage stops boot"), DamagedJournalStopsBoot);
 	RunTest(F("failed migration stops boot without writes"), MigrationFailureStopsBoot);
 	RunTest(F("damaged newest slot recovers previous snapshot"), CorruptNewestRecoversPrevious);
+	RunTest(F("single-bit journal corruption and damaged history"), CorruptionAcrossJournalSlots);
 	RunTest(F("migration power cut at every byte, including rotated slots"), InterruptedMigrationAtEveryByte);
+	RunTest(F("torn EEPROM writes recover old or committed snapshot"), TornMigrationWritesRecover);
 	RunTest(F("interrupted first save is not fresh storage"), InterruptedFirstSaveIsNotEmpty);
 	RunTest(F("async migration write failure preserves old record"), FailedAsyncMigrationKeepsOldRecord);
 	Serial.print(F("Checks passed: "));

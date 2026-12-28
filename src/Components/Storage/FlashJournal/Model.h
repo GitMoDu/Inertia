@@ -39,8 +39,8 @@ namespace Inertia
 				};
 
 				/// <summary>
-				/// Result of an incremental save operation. Failed means the backend rejected a required operation;
-				/// the backend cannot report a more specific hardware cause.
+				/// Result of an incremental save operation. Failed includes rejected storage state or a backend failure;
+				/// see SaveErrorEnum for the reported cause.
 				/// </summary>
 				enum class SaveStatusEnum
 				{
@@ -58,6 +58,7 @@ namespace Inertia
 					FlashFailure,
 					VerificationFailure,
 					Abandoned,
+					NoValidSnapshot,
 					EnumCount
 				};
 

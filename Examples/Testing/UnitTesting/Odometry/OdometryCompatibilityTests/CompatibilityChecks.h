@@ -316,6 +316,53 @@ namespace OdometryCompatibilityTests
 			&& Preserved(loaded.Record, OldRecord().Base.BootCounter);
 	}
 
+	bool CorruptionAcrossJournalSlots()
+	{
+		for (uint8_t damagedSlot = 0; damagedSlot < 2; ++damagedSlot)
+		{
+			for (uint16_t offset = 0; offset < Journal::SlotSizeBytes; ++offset)
+			{
+				for (uint8_t bit = 0; bit < 8; ++bit)
+				{
+					RamByteStore::Reset();
+					Journal journal;
+					Store storage(journal);
+					if (!SeedOld(journal)) { return false; }
+					const auto previous = storage.Load();
+					if (!previous.HasRecord()) { return false; }
+					Record next = previous.Record;
+					++next.Base.BootCounter;
+					if (!storage.Save(next)) { return false; }
+					RamByteStore::Bytes[BaseAddress + damagedSlot * Journal::SlotSizeBytes + offset] ^= uint8_t(1U << bit);
+					const uint16_t writes = RamByteStore::WriteAttempts;
+					Journal rebootedJournal;
+					Store rebooted(rebootedJournal);
+					const auto loaded = rebooted.Load();
+					const uint64_t boot = OldRecord().Base.BootCounter + (damagedSlot == 0 ? 1 : 0);
+					if (!loaded.HasRecord() || loaded.Sequence != (damagedSlot == 0 ? 2UL : 1UL)
+						|| !Preserved(loaded.Record, boot) || RamByteStore::WriteAttempts != writes) { return false; }
+				}
+			}
+		}
+		RamByteStore::Reset();
+		Journal journal;
+		Store storage(journal);
+		if (!SeedOld(journal) || !SeedOld(journal)) { return false; }
+		RamByteStore::Bytes[BaseAddress + Journal::SlotSizeBytes - 1] ^= 1;
+		RamByteStore::Bytes[BaseAddress + 2 * Journal::SlotSizeBytes - 1] ^= 1;
+		const uint16_t writes = RamByteStore::WriteAttempts;
+		Record record{};
+		Journal::SaveOperation operation;
+		if (storage.Load().JournalStatus != Journal::LoadStatus::NoValidSnapshot
+			|| storage.Save(record) || storage.BeginSave(record, operation)
+			|| RamByteStore::Active || RamByteStore::WriteAttempts != writes
+			|| !RejectWithoutWriting(storage, Error::LoadFailed)) { return false; }
+		RamByteStore::Reset();
+		if (!storage.BeginSave(record, operation)) { return false; }
+		while (operation.Status() == Journal::SaveStatus::Pending) { operation.Step(); }
+		return operation.Status() == Journal::SaveStatus::Completed && !RamByteStore::Active;
+	}
+
 	bool InterruptedMigrationAtEveryByte()
 	{
 		for (uint16_t cutoff = 0; cutoff <= Journal::SlotSizeBytes + 1; ++cutoff)
@@ -352,6 +399,70 @@ namespace OdometryCompatibilityTests
 			const auto retried = rebooted.Load();
 			if (!retried.HasRecord() || retried.Record.Header.Version != 3
 				|| retried.Sequence != recovered.Sequence + 1) { return false; }
+		}
+		return true;
+	}
+
+	bool TornMigrationWritesRecover()
+	{
+		const uint8_t masks[] = { 0x00, 0x55, 0xA5, 0xAA, 0xFF };
+		for (uint8_t occupied = 1; occupied <= SlotCount; occupied += 2)
+		{
+			for (uint16_t cutoff = 0; cutoff <= Journal::SlotSizeBytes; ++cutoff)
+			{
+				for (uint8_t mask : masks)
+				{
+					RamByteStore::Reset();
+					Journal journal;
+					for (uint8_t seed = 0; seed < occupied; ++seed)
+						if (!SeedOld(journal)) { return false; }
+					Store storage(journal);
+					const auto old = storage.Load();
+					if (!old.HasRecord()) { return false; }
+					Record next = old.Record;
+					++next.Base.BootCounter;
+					RamByteStore::WritesRemaining = cutoff;
+					RamByteStore::TearOnFailure = true;
+					RamByteStore::TearMask = mask;
+					if (storage.Save(next)) { return false; }
+					RamByteStore::WritesRemaining = -1;
+					Journal rebootedJournal;
+					Store rebooted(rebootedJournal);
+					const auto result = rebooted.Load();
+					const bool committed = cutoff == Journal::SlotSizeBytes && (mask & 0xA5) == 0xA5;
+					if (!result.HasRecord() || result.Sequence != occupied + (committed ? 1 : 0)
+						|| !Preserved(result.Record, OldRecord().Base.BootCounter + (committed ? 1 : 0))) { return false; }
+				}
+			}
+		}
+		for (uint16_t cutoff = 0; cutoff <= Journal::SlotSizeBytes; ++cutoff)
+		{
+			for (uint8_t mask : masks)
+			{
+				RamByteStore::Reset();
+				Journal journal;
+				Store storage(journal);
+				Record record{};
+				record.Base.BootCounter = 17;
+				RamByteStore::WritesRemaining = cutoff;
+				RamByteStore::TearOnFailure = true;
+				RamByteStore::TearMask = mask;
+				if (storage.Save(record)) { return false; }
+				RamByteStore::WritesRemaining = -1;
+				Journal rebootedJournal;
+				Store rebooted(rebootedJournal);
+				const auto result = rebooted.Load();
+				const bool committed = cutoff == Journal::SlotSizeBytes && (mask & 0xA5) == 0xA5;
+				if (committed)
+				{
+					if (!result.HasRecord() || result.Record.Base.BootCounter != 17) { return false; }
+				}
+				else if (cutoff == 0 && mask == 0)
+				{
+					if (!result.IsEmpty()) { return false; }
+				}
+				else if (result.JournalStatus != Journal::LoadStatus::NoValidSnapshot) { return false; }
+			}
 		}
 		return true;
 	}

@@ -296,6 +296,7 @@ namespace Inertia
 					{
 						static_assert(AllUseCanonicalHeader<CurrentCodec>::Value,
 							"Every codec in a versioned-record migration chain must use the canonical header.");
+						static constexpr size_t MaximumRecordSize = CurrentCodec::RecordSize;
 
 						static CodecResultEnum Decode(const uint8_t* source, size_t sourceSize,
 							typename CurrentCodec::StorageType& currentRecord)
@@ -314,6 +315,8 @@ namespace Inertia
 					{
 						static_assert(AllUseCanonicalHeader<CurrentCodec, FirstCodec, RemainingCodecs...>::Value,
 							"Every codec in a versioned-record migration chain must use the canonical header.");
+						static constexpr size_t MaximumRecordSize =
+							Internal::MaximumRecordSize<CurrentCodec, FirstCodec, RemainingCodecs...>::Value;
 
 						static CodecResultEnum Decode(const uint8_t* source, size_t sourceSize,
 							typename CurrentCodec::StorageType& currentRecord)

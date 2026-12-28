@@ -14,6 +14,8 @@ namespace OdometryCompatibilityTests
 		static bool Active;
 		static int16_t WritesRemaining;
 		static uint16_t WriteAttempts;
+		static bool TearOnFailure;
+		static uint8_t TearMask;
 
 		static void Reset()
 		{
@@ -21,6 +23,8 @@ namespace OdometryCompatibilityTests
 			Active = false;
 			WritesRemaining = -1;
 			WriteAttempts = 0;
+			TearOnFailure = false;
+			TearMask = 0;
 		}
 
 		static uint8_t ReadByte(const uint32_t address) { return Bytes[address]; }
@@ -38,7 +42,12 @@ namespace OdometryCompatibilityTests
 		static bool WriteByte(const uint32_t address, const uint8_t value)
 		{
 			++WriteAttempts;
-			if (address >= CapacityBytes || WritesRemaining == 0) { return false; }
+			if (address >= CapacityBytes) { return false; }
+			if (WritesRemaining == 0)
+			{
+				if (TearOnFailure) { Bytes[address] = (Bytes[address] & ~TearMask) | (value & TearMask); }
+				return false;
+			}
 			if (WritesRemaining > 0) { --WritesRemaining; }
 			Bytes[address] = value;
 			return true;
@@ -55,6 +64,8 @@ namespace OdometryCompatibilityTests
 	bool RamByteStore::Active = false;
 	int16_t RamByteStore::WritesRemaining = -1;
 	uint16_t RamByteStore::WriteAttempts = 0;
+	bool RamByteStore::TearOnFailure = false;
+	uint8_t RamByteStore::TearMask = 0;
 }
 
 #endif

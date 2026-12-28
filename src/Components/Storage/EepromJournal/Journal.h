@@ -109,6 +109,13 @@ namespace Inertia
 						return ReadChecksum(slot) == ComputeChecksum(sequence, entry);
 					}
 
+					static bool IsErased()
+					{
+						for (uint32_t offset = 0; offset < SlotSize * SlotCount; ++offset)
+							if (ByteStore::ReadByte(BaseAddress + offset) != UINT8_MAX) { return false; }
+						return true;
+					}
+
 					bool FindLatest(uint16_t& slot, Entry& entry, uint32_t& sequence) const
 					{
 						bool found = false;
@@ -264,15 +271,7 @@ namespace Inertia
 						}
 						else
 						{
-							result.Status = LoadStatus::Empty;
-							for (uint32_t offset = 0; offset < UsedSize; ++offset)
-							{
-								if (ByteStore::ReadByte(BaseAddress + offset) != UINT8_MAX)
-								{
-									result.Status = LoadStatus::NoValidSnapshot;
-									break;
-								}
-							}
+							result.Status = IsErased() ? LoadStatus::Empty : LoadStatus::NoValidSnapshot;
 						}
 						return result;
 					}
@@ -285,6 +284,7 @@ namespace Inertia
 						Entry latest{};
 						uint32_t latestSequence = 0;
 						const bool hasLatest = FindLatest(latestSlot, latest, latestSequence);
+						if (!hasLatest && !IsErased()) { return false; }
 						const uint16_t targetSlot = hasLatest ? static_cast<uint16_t>((latestSlot + 1) % SlotCount) : 0;
 						const uint32_t nextSequence = hasLatest ? latestSequence + 1 : 1;
 						const uint16_t checksumOffset = static_cast<uint16_t>(SequenceSize + sizeof(Entry));
@@ -330,6 +330,11 @@ namespace Inertia
 						Entry latest{};
 						uint32_t latestSequence = 0;
 						const bool hasLatest = FindLatest(latestSlot, latest, latestSequence);
+						if (!hasLatest && !IsErased())
+						{
+							ByteStore::EndAsyncWrite();
+							return false;
+						}
 
 						operation.Value = entry;
 						operation.TargetSlot = hasLatest

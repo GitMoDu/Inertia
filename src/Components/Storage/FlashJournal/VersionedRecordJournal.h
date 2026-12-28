@@ -64,6 +64,8 @@ namespace Inertia
 
 					static_assert(Capacity >= CurrentCodec::RecordSize,
 						"FlashJournal versioned-record capacity must fit the current codec record.");
+					static_assert(Capacity >= Dispatcher::MaximumRecordSize,
+						"FlashJournal fixed reserved capacity must fit every registered record.");
 					static_assert(Capacity <= UINT16_MAX,
 						"FlashJournal versioned-record capacity must fit the envelope size field.");
 					static_assert(sizeof(typename JournalType::entry_type) == sizeof(EnvelopeType),

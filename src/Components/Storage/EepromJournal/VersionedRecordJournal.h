@@ -46,6 +46,8 @@ namespace Inertia
 
 					static_assert(Capacity >= CurrentCodec::RecordSize,
 						"EepromJournal versioned-record capacity must fit the current codec record.");
+					static_assert(Capacity >= Dispatcher::MaximumRecordSize,
+						"EepromJournal fixed reserved capacity must fit every registered record.");
 					static_assert(Capacity <= UINT16_MAX,
 						"EepromJournal versioned-record capacity must fit the envelope size field.");
 					static_assert(sizeof(typename JournalType::EntryType) == sizeof(EnvelopeType),

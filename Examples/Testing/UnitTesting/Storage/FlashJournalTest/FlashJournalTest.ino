@@ -6,6 +6,7 @@
 
 #include <InertiaModel.h>
 #include <Components/Storage/FlashJournal/VersionedRecordJournal.h>
+#include <Fletcher.h>
 
 #include <stdint.h>
 #include <string.h>
@@ -57,7 +58,7 @@ struct JournalVersion1Codec : Codec<JournalVersion1Record, HeaderStruct, 1>
 	}
 };
 using JournalMigrationDispatcher = CodecRegistry<JournalCurrentCodec, JournalVersion1Codec>;
-constexpr size_t JournalVersionedCapacity = JournalMigrationDispatcher::MaximumRecordSize;
+constexpr size_t JournalVersionedCapacity = 24;
 using JournalVersionedEnvelope = Envelope<JournalVersionedCapacity>;
 using VersionedJournalType = Inertia::Components::Storage::FlashJournal::Journal<
 	FlashBackend, TargetFlashSizeBytes, JournalPageCount, JournalVersionedEnvelope>;
@@ -125,18 +126,17 @@ AsyncJournalTask JournalTask(Scheduler, JournalStorage);
 
 uint32_t GetFixtureChecksum(const uint32_t sequence, const JournalEntry& entry)
 {
-	Fletcher32 hasher;
-	hasher.begin(uint16_t(JournalSeed), uint16_t(JournalSeed >> 16));
-	hasher.add(uint16_t(sequence));
-	hasher.add(uint16_t(sequence >> 16));
+	uint16_t words[2 + (JournalEntrySize + 1) / 2]{};
+	words[0] = uint16_t(sequence);
+	words[1] = uint16_t(sequence >> 16);
 	for (size_t index = 0; index < JournalEntrySize; index += 2)
 	{
 		uint16_t word = entry.Bytes[index];
 		if (index + 1 < JournalEntrySize)
 			word |= uint16_t(entry.Bytes[index + 1]) << 8;
-		hasher.add(word);
+		words[2 + index / 2] = word;
 	}
-	return hasher.getFletcher();
+	return fletcher32(words, sizeof(words) / sizeof(words[0]), uint16_t(JournalSeed), uint16_t(JournalSeed >> 16));
 }
 
 bool ProgramRecordFixture(const uint32_t address, const uint32_t sequence, const JournalEntry& entry)
@@ -168,7 +168,6 @@ bool RunJournalTests()
 		&& JournalType::GetSlotsPerPage() == FlashBackend::PageSizeBytes / JournalType::GetRecordSize()
 		&& passed;
 	const uint32_t erasedPage = JournalType::GetJournalStartAddress() + FlashBackend::PageSizeBytes;
-	passed = RamFlash::ProgramHalfWord(erasedPage, 0) && passed;
 	JournalEntry first{};
 	JournalEntry second{};
 	for (size_t index = 0; index < JournalEntrySize; ++index)
@@ -178,6 +177,7 @@ bool RunJournalTests()
 	}
 
 	passed = JournalStorage.Save(first) && passed;
+	passed = RamFlash::ProgramHalfWord(erasedPage, 0) && passed;
 	passed = JournalStorage.Save(second) && passed;
 	JournalType::LoadResult loadResult = JournalStorage.Load();
 	const JournalType::Snapshot* snapshot = loadResult.GetSnapshot();
@@ -283,9 +283,11 @@ bool RunLoadAndFormatTests()
 	passed = wrappedSequencePassed && passed;
 	JournalEntry temporaryEntry{};
 	JournalType temporarySeedJournal(JournalSeed + 2);
-	const bool temporarySeedSavePassed = temporarySeedJournal.Save(temporaryEntry);
-	const bool temporarySeedLoadPassed = temporarySeedJournal.Load().Status() == JournalType::LoadStatus::Loaded;
-	passed = temporarySeedSavePassed && temporarySeedLoadPassed && passed;
+	const uint32_t beforeForeignSave = RamFlash::GetMutationCount();
+	const bool temporarySeedSavePassed = !temporarySeedJournal.Save(temporaryEntry);
+	const bool temporarySeedLoadPassed = temporarySeedJournal.Load().Status() == JournalType::LoadStatus::NoValidSnapshot;
+	passed = temporarySeedSavePassed && temporarySeedLoadPassed
+		&& RamFlash::GetMutationCount() == beforeForeignSave && passed;
 	Serial.println(erasedLoadPassed ? F("PASS: erased-region status.") : F("FAIL: erased-region status."));
 	Serial.println(unavailableLoadPassed ? F("PASS: unavailable-region status.") : F("FAIL: unavailable-region status."));
 	Serial.println(incompleteLoadPassed ? F("PASS: incomplete record is not empty.") : F("FAIL: incomplete record is not empty."));
@@ -296,11 +298,61 @@ bool RunLoadAndFormatTests()
 	Serial.println(corruptionRejected ? F("PASS: corrupted record rejection.") : F("FAIL: corrupted record rejection."));
 	Serial.println(wrappedSequencePassed ? F("PASS: sequence wrap ordering.") : F("FAIL: sequence wrap ordering."));
 	Serial.println(temporarySeedSavePassed && temporarySeedLoadPassed
-		? F("PASS: independent seed record.") : F("FAIL: independent seed record."));
+		? F("PASS: foreign seed data preserved.") : F("FAIL: foreign seed data preservation."));
 	Serial.println(passed
 		? F("PASS: typed load statuses, known Fletcher32 record bytes, checksum rejection, sequence wrap.")
 		: F("FAIL: load and on-flash compatibility test."));
 	return passed;
+}
+
+bool RunCorruptionTests()
+{
+	JournalEntry previous{};
+	JournalEntry next{};
+	for (size_t index = 0; index < JournalEntrySize; ++index)
+	{
+		previous.Bytes[index] = static_cast<uint8_t>(index + 9);
+		next.Bytes[index] = static_cast<uint8_t>(index + 91);
+	}
+	const uint32_t start = JournalType::GetJournalStartAddress();
+	const uint32_t padding = sizeof(uint32_t) + JournalEntrySize;
+	for (uint8_t slot = 0; slot < 2; ++slot)
+	{
+		for (uint32_t offset = 0; offset < JournalType::GetRecordSize(); ++offset)
+		{
+			if (offset == padding) { continue; }
+			for (uint8_t bit = 0; bit < 8; ++bit)
+			{
+				RamFlash::Reset();
+				if (!JournalStorage.Save(previous) || !JournalStorage.Save(next)) { return false; }
+				const uint32_t address = start + slot * JournalType::GetRecordSize() + offset;
+				const uint32_t wordAddress = address & ~uint32_t(1);
+				RamFlash::Corrupt(wordAddress, RamFlash::ReadHalfWord(wordAddress)
+					^ uint16_t(uint16_t(1U << bit) << ((address & 1) * 8)));
+				const uint32_t mutations = RamFlash::GetMutationCount();
+				JournalType rebooted(JournalSeed);
+				const auto result = rebooted.Load();
+				const auto* snapshot = result.GetSnapshot();
+				if (snapshot == nullptr || snapshot->Sequence != (slot == 0 ? 2UL : 1UL)
+					|| memcmp(snapshot->Value.Bytes, slot == 0 ? next.Bytes : previous.Bytes, JournalEntrySize) != 0
+					|| RamFlash::GetMutationCount() != mutations) { return false; }
+			}
+		}
+	}
+	RamFlash::Reset();
+	if (!JournalStorage.Save(previous) || !JournalStorage.Save(next)) { return false; }
+	const uint32_t firstMarker = start + JournalType::GetRecordSize() - 2;
+	const uint32_t secondMarker = firstMarker + JournalType::GetRecordSize();
+	RamFlash::Corrupt(firstMarker, RamFlash::ReadHalfWord(firstMarker) ^ 1);
+	RamFlash::Corrupt(secondMarker, RamFlash::ReadHalfWord(secondMarker) ^ 1);
+	const uint32_t mutations = RamFlash::GetMutationCount();
+	if (JournalStorage.Load().Status() != JournalType::LoadStatus::NoValidSnapshot
+		|| JournalStorage.Save(next)) { return false; }
+	JournalType::SaveOperation operation;
+	JournalStorage.BeginSave(next, operation);
+	if (operation.Step() != JournalType::SaveStatus::Failed
+		|| operation.Error() != JournalType::SaveError::NoValidSnapshot) { return false; }
+	return RamFlash::GetMutationCount() == mutations;
 }
 
 bool RunInterruptedWriteTests()
@@ -357,6 +409,91 @@ bool RunInterruptedWriteTests()
 	Serial.println(passed
 		? F("PASS: programmed-boundary recovery, failed-slot skipping, and rotation erase failure.")
 		: F("FAIL: interrupted write boundary test."));
+	return passed;
+}
+
+bool RunTornMutationTests()
+{
+	const uint16_t masks[] = { 0x0000, 0x5555, 0xAAAA, 0xFFFF };
+	JournalEntry previous{};
+	JournalEntry next{};
+	for (size_t index = 0; index < JournalEntrySize; ++index)
+	{
+		previous.Bytes[index] = static_cast<uint8_t>(index + 9);
+		next.Bytes[index] = static_cast<uint8_t>(index + 91);
+	}
+	bool passed = true;
+	for (uint16_t cut = 0; cut < JournalType::GetRecordSize() / 2; ++cut)
+	{
+		for (uint16_t mask : masks)
+		{
+			RamFlash::Reset();
+			passed = JournalStorage.Save(previous) && passed;
+			RamFlash::FailAfterWrites(cut);
+			RamFlash::TearFailedProgram(mask);
+			passed = !JournalStorage.Save(next) && passed;
+			RamFlash::FailAfterWrites(-1);
+			JournalType rebooted(JournalSeed);
+			const auto result = rebooted.Load();
+			const auto* snapshot = result.GetSnapshot();
+			const uint32_t marker = JournalType::GetJournalStartAddress() + 2 * JournalType::GetRecordSize() - 2;
+			const bool committed = cut + 1 == JournalType::GetRecordSize() / 2
+				&& RamFlash::ReadHalfWord(marker) == Inertia::Components::Storage::FlashJournal::CommitMarker;
+			passed = snapshot != nullptr && snapshot->Sequence == (committed ? 2UL : 1UL)
+				&& memcmp(snapshot->Value.Bytes, committed ? next.Bytes : previous.Bytes, JournalEntrySize) == 0 && passed;
+		}
+	}
+	for (uint16_t cut = 0; cut < JournalType::GetRecordSize() / 2; ++cut)
+	{
+		for (uint16_t mask : masks)
+		{
+			RamFlash::Reset();
+			RamFlash::FailAfterWrites(cut);
+			RamFlash::TearFailedProgram(mask);
+			passed = !JournalStorage.Save(next) && passed;
+			RamFlash::FailAfterWrites(-1);
+			JournalType rebooted(JournalSeed);
+			const auto result = rebooted.Load();
+			const uint32_t marker = JournalType::GetJournalStartAddress() + JournalType::GetRecordSize() - 2;
+			const bool committed = cut + 1 == JournalType::GetRecordSize() / 2
+				&& RamFlash::ReadHalfWord(marker) == Inertia::Components::Storage::FlashJournal::CommitMarker;
+			if (committed)
+			{
+				const auto* snapshot = result.GetSnapshot();
+				passed = snapshot != nullptr && snapshot->Sequence == 1
+					&& memcmp(snapshot->Value.Bytes, next.Bytes, JournalEntrySize) == 0 && passed;
+			}
+			else
+			{
+				const auto expected = cut == 0 && mask == 0 ? JournalType::LoadStatus::Empty
+					: JournalType::LoadStatus::NoValidSnapshot;
+				passed = result.Status() == expected && passed;
+			}
+		}
+	}
+	const uint16_t eraseCuts[] = { 0, 1, RamFlash::PageSizeBytes / 4, RamFlash::PageSizeBytes / 2 };
+	for (uint16_t cut : eraseCuts)
+	{
+		RamFlash::Reset();
+		for (uint32_t count = 0; count < JournalType::GetSlotsPerPage() * JournalPageCount; ++count)
+			passed = JournalStorage.Save(previous) && passed;
+		RamFlash::FailAfterErases(0);
+		RamFlash::TearFailedErase(cut);
+		passed = !JournalStorage.Save(next) && passed;
+		RamFlash::FailAfterErases(-1);
+		JournalType rebooted(JournalSeed);
+		const auto result = rebooted.Load();
+		const auto* snapshot = result.GetSnapshot();
+		passed = snapshot != nullptr && snapshot->Sequence == JournalType::GetSlotsPerPage() * JournalPageCount
+			&& memcmp(snapshot->Value.Bytes, previous.Bytes, JournalEntrySize) == 0 && passed;
+		passed = rebooted.Save(next) && passed;
+		const auto retried = rebooted.Load();
+		const auto* saved = retried.GetSnapshot();
+		passed = saved != nullptr && saved->Sequence == JournalType::GetSlotsPerPage() * JournalPageCount + 1
+			&& memcmp(saved->Value.Bytes, next.Bytes, JournalEntrySize) == 0 && passed;
+	}
+	Serial.println(passed ? F("PASS: torn flash programming and page erase recovery.")
+		: F("FAIL: torn flash mutation recovery."));
 	return passed;
 }
 
@@ -519,8 +656,6 @@ bool RunAsyncQueueTests()
 
 	RamFlash::Reset();
 	const uint32_t erasedPage = JournalType::GetJournalStartAddress() + FlashBackend::PageSizeBytes;
-	if (!RamFlash::ProgramHalfWord(erasedPage, 0))
-		return false;
 	JournalEntry first{};
 	JournalEntry second{};
 	JournalEntry third{};
@@ -636,6 +771,18 @@ bool RunAsyncQueueTests()
 		&& !JournalTask.GetLastOperationSucceeded()
 		&& JournalTask.GetLastOperationError() == JournalType::SaveError::FlashFailure
 		&& RamFlash::ReadHalfWord(erasedPage) == 0 && passed;
+	const uint32_t beforeRefusedSave = RamFlash::GetMutationCount();
+	passed = JournalTask.QueueSave(first) && passed;
+	callbacks = 0;
+	while (JournalTask.GetPendingOperationCount() != 0 && callbacks++ < 16)
+	{
+		Scheduler.execute();
+		delay(1);
+	}
+	passed = JournalTask.GetPendingOperationCount() == 0
+		&& !JournalTask.GetLastOperationSucceeded()
+		&& JournalTask.GetLastOperationError() == JournalType::SaveError::NoValidSnapshot
+		&& RamFlash::GetMutationCount() == beforeRefusedSave && passed;
 	Serial.println(passed
 		? F("PASS: async FIFO queue, wraparound, page-erase failure, and callback mutation limit.")
 		: F("FAIL: asynchronous flash-journal queue test."));
@@ -658,13 +805,17 @@ void setup()
 	const bool journalPassed = RunJournalTests();
 	const bool incrementalSavePassed = RunIncrementalSaveTests();
 	const bool loadAndFormatPassed = RunLoadAndFormatTests();
+	const bool corruptionPassed = RunCorruptionTests();
+	Serial.println(corruptionPassed ? F("PASS: single-bit journal corruption and damaged history.")
+		: F("FAIL: journal corruption recovery."));
 	const bool interruptedWritePassed = RunInterruptedWriteTests();
+	const bool tornMutationPassed = RunTornMutationTests();
 	const bool operationOwnershipPassed = RunOperationOwnershipTests();
 	const bool journalCopyOwnershipPassed = RunJournalCopyOwnershipTests();
 	const bool queuePassed = RunAsyncQueueTests();
 	const bool versionedRecordPassed = RunVersionedRecordJournalTests();
-	Serial.println(journalPassed && incrementalSavePassed && loadAndFormatPassed
-		&& interruptedWritePassed && operationOwnershipPassed && journalCopyOwnershipPassed && queuePassed
+	Serial.println(journalPassed && incrementalSavePassed && loadAndFormatPassed && corruptionPassed
+		&& interruptedWritePassed && tornMutationPassed && operationOwnershipPassed && journalCopyOwnershipPassed && queuePassed
 		&& versionedRecordPassed
 		? F("ALL TESTS PASS") : F("TESTS FAILED"));
 }

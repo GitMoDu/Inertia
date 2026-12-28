@@ -131,15 +131,7 @@ namespace Inertia
 							RecordInfo latest{};
 							if (!FindLatest(latest))
 							{
-								status = LoadStatusEnum::Empty;
-								for (uint32_t address = GetJournalStartAddress(); address < GetJournalEndAddress(); address += FlashWordSizeBytes)
-								{
-									if (Flash::ReadHalfWord(address) != UINT16_MAX)
-									{
-										status = LoadStatusEnum::NoValidSnapshot;
-										break;
-									}
-								}
+								status = IsErasedRegion() ? LoadStatusEnum::Empty : LoadStatusEnum::NoValidSnapshot;
 								return false;
 							}
 
@@ -194,7 +186,11 @@ namespace Inertia
 							{
 								ActiveSave = &state;
 								state.Active = true;
-								SelectAppendLocation(state);
+								if (!SelectAppendLocation(state))
+								{
+									Fail(state, SaveErrorEnum::NoValidSnapshot);
+									return state.CurrentStatus;
+								}
 							}
 
 							switch (state.CurrentPhase)
@@ -287,12 +283,13 @@ namespace Inertia
 						}
 
 					private:
-						void SelectAppendLocation(SaveActionState& state)
+						bool SelectAppendLocation(SaveActionState& state)
 						{
 							RecordInfo latest{};
 							uint16_t pageIndex = 0;
 							uint32_t slotIndex = 0;
 							bool needsErase = !FindLatest(latest);
+							if (needsErase && !IsErasedRegion()) { return false; }
 							state.SequenceValue = needsErase ? 1 : latest.Sequence + 1;
 							if (!needsErase)
 							{
@@ -307,6 +304,7 @@ namespace Inertia
 							state.Address = GetRecordAddress(pageIndex, slotIndex);
 							state.PageAddress = GetPageAddress(pageIndex);
 							state.CurrentPhase = needsErase ? Phase::Erase : Phase::ProgramSequence;
+							return true;
 						}
 
 						void Fail(SaveActionState& state, const SaveErrorEnum error)
@@ -349,6 +347,13 @@ namespace Inertia
 								if (index + 1 < PayloadSize)
 									payload[index + 1] = uint8_t(value >> BitsPerByte);
 							}
+						}
+
+						static bool IsErasedRegion()
+						{
+							for (uint32_t address = GetJournalStartAddress(); address < GetJournalEndAddress(); address += FlashWordSizeBytes)
+								if (Flash::ReadHalfWord(address) != UINT16_MAX) { return false; }
+							return true;
 						}
 
 						static bool IsErasedSlot(const uint32_t address)
