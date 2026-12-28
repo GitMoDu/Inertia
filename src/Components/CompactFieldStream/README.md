@@ -6,7 +6,7 @@ The stream begins with the schema version encoded as ULEB128. It has an implicit
 |---|---|---|
 | `0 .. 3` | Structural meta | `0` `StructureBegin` (no payload), `1` `StructureEnd` (no payload), `2` `StructureSeparator` (closes current child and opens an anonymous sibling), `3` `StructureBeginId` (followed by 1 ULEB128 concept ID) |
 | `4 .. 7` | Reserved meta | Rejected as `InvalidArgument` by v1 encoders and decoders |
-| `8 .. 15` | Length-delimited bytes | `[code][u8 length][0..255 bytes]`: `8` `Utf8`, `9` `ByteArray`, `10..15` reserved (decoded & skippable as `EntryTypeEnum::Bytes`) |
+| `8 .. 15` | Length-delimited bytes | `[code][u8 length][0..255 bytes]`: `8` `Utf8`, `9` `ByteArray`, `10` `LogEntries` (packed LE 8-byte `LogEntryStruct`s, 0..31 entries), `11..15` reserved (decoded & skippable as `EntryTypeEnum::Bytes`) |
 | `16 .. 23` | Fixed 2-component layout | `[code][leb0][leb1]`: `16` `Vector2XY`, `17` `GeoLatLonE7`, `18` `PulsePeriodHighUs`, `19` `RangeMinMax`, `20..23` reserved (skippable as `Layout(2)`) |
 | `24 .. 31` | Fixed 3-component layout | `[code][leb0][leb1][leb2]`: `24` `Vector3XYZ`, `25` `EulerCentiDegRPY`, `26` `AccelMmPerS2XYZ`, `27` `GyroMradPerSXYZ`, `28` `MagNanoTeslaXYZ`, `29` `DateYMD`, `30` `Rgb888`, `31` reserved (skippable as `Layout(3)`) |
 | `32 .. 39` | Fixed 4-component layout | `[code][leb0][leb1][leb2][leb3]`: `32` `Vector4XYZW`, `33` `QuaternionQ15XYZW`, `34` `Rgba8888`, `35` `DateTimeYmdSeconds`, `36..39` reserved (skippable as `Layout(4)`) |

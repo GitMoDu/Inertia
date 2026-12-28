@@ -4,6 +4,7 @@
 #include <stddef.h>
 #include <string.h>
 #include <MicroPrimitive.h>
+#include "../Log/Model.h"
 #include "Vocabulary.h"
 
 namespace Inertia
@@ -212,9 +213,44 @@ namespace Inertia
 					return WriteBytesInternal(static_cast<uint8_t>(Vocabulary::NumericEnum::Utf8), text, length);
 				}
 
+				static constexpr size_t MaxLogEntriesPerField = UINT8_MAX / Log::LogEntrySize;
+
 				ResultEnum WriteByteArray(const uint8_t* data, size_t length)
 				{
 					return WriteBytesInternal(static_cast<uint8_t>(Vocabulary::NumericEnum::ByteArray), data, length);
+				}
+
+				ResultEnum WriteLogEntries(const Log::LogEntryStruct* entries, size_t count)
+				{
+					if (!HasVersion || Finished) return ResultEnum::InvalidState;
+					if (count > MaxLogEntriesPerField) return ResultEnum::ValueOutOfRange;
+					if (entries == nullptr && count != 0) return ResultEnum::InvalidArgument;
+					const size_t byteLength = count * Log::LogEntrySize;
+					const ResultEnum result = Check(2 + byteLength);
+					if (result != ResultEnum::Success) return result;
+					Buffer[Size] = static_cast<uint8_t>(Vocabulary::NumericEnum::LogEntries);
+					Buffer[Size + 1] = static_cast<uint8_t>(byteLength);
+					uint8_t* dst = Buffer + Size + 2;
+					for (size_t i = 0; i < count; ++i)
+					{
+						const Log::LogEntryStruct& entry = entries[i];
+						dst[0] = static_cast<uint8_t>(entry.Tag & 0xFFUL);
+						dst[1] = static_cast<uint8_t>((entry.Tag >> 8) & 0xFFUL);
+						dst[2] = static_cast<uint8_t>((entry.Tag >> 16) & 0xFFUL);
+						dst[3] = static_cast<uint8_t>((entry.Tag >> 24) & 0xFFUL);
+						dst[4] = entry.Instance;
+						dst[5] = static_cast<uint8_t>(entry.Type);
+						dst[6] = entry.Code;
+						dst[7] = entry.Value;
+						dst += Log::LogEntrySize;
+					}
+					Size += 2 + byteLength;
+					return ResultEnum::Success;
+				}
+
+				ResultEnum WriteLogEntry(const Log::LogEntryStruct& entry)
+				{
+					return WriteLogEntries(&entry, 1);
 				}
 
 				ResultEnum WriteUnsignedLayout(uint8_t code, const uint64_t* values, size_t count)
@@ -383,6 +419,41 @@ namespace Inertia
 				static ResultEnum ReadSignedLayout(const EntryStruct& entry, int64_t* values, uint8_t count)
 				{
 					return ReadLayout<Detail::SignedCodec>(entry, values, count);
+				}
+
+				static ResultEnum ReadLogEntryCount(const EntryStruct& entry, size_t& outCount)
+				{
+					outCount = 0;
+					if (entry.Type != EntryTypeEnum::Bytes
+						|| entry.Code != static_cast<uint8_t>(Vocabulary::NumericEnum::LogEntries)
+						|| (entry.Data == nullptr && entry.Size != 0))
+					{
+						return ResultEnum::InvalidArgument;
+					}
+					if ((entry.Size % Log::LogEntrySize) != 0)
+					{
+						return ResultEnum::ValueOutOfRange;
+					}
+					outCount = entry.Size / Log::LogEntrySize;
+					return ResultEnum::Success;
+				}
+
+				static ResultEnum ReadLogEntry(const EntryStruct& entry, size_t index, Log::LogEntryStruct& outEntry)
+				{
+					size_t count = 0;
+					const ResultEnum countResult = ReadLogEntryCount(entry, count);
+					if (countResult != ResultEnum::Success) return countResult;
+					if (index >= count) return ResultEnum::ValueOutOfRange;
+					const uint8_t* src = entry.Data + (index * Log::LogEntrySize);
+					outEntry.Tag = static_cast<uint32_t>(src[0])
+						| (static_cast<uint32_t>(src[1]) << 8)
+						| (static_cast<uint32_t>(src[2]) << 16)
+						| (static_cast<uint32_t>(src[3]) << 24);
+					outEntry.Instance = src[4];
+					outEntry.Type = static_cast<Log::LogTypeEnum>(src[5]);
+					outEntry.Code = src[6];
+					outEntry.Value = src[7];
+					return ResultEnum::Success;
 				}
 			};
 

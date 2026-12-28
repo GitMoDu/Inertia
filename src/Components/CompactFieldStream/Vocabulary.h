@@ -206,6 +206,7 @@ namespace Inertia
 					// --- Band 8..15: Length-delimited bytes ([code][u8 len][bytes]) ---
 					Utf8 = 8,                                 // UTF-8 text (0..255 bytes)
 					ByteArray = 9,                            // Raw binary bytes (0..255 bytes)
+					LogEntries = 10,                          // Packed LE Inertia::Components::Log::LogEntryStruct[0..31] (8 B each)
 
 					// --- Band 16..23: Fixed 2-component varint layouts ---
 					Vector2XY = 16,                           // S: [x, y]
@@ -330,7 +331,8 @@ namespace Inertia
 
 				// Compile-time verification that every vocabulary entry sits inside its wire band.
 				static_assert(IsLengthDelimited(static_cast<uint8_t>(NumericEnum::Utf8))
-					&& IsLengthDelimited(static_cast<uint8_t>(NumericEnum::ByteArray)),
+					&& IsLengthDelimited(static_cast<uint8_t>(NumericEnum::ByteArray))
+					&& IsLengthDelimited(static_cast<uint8_t>(NumericEnum::LogEntries)),
 					"Length-delimited NumericEnum values must reside in WireBand::Bytes.");
 				static_assert(FixedComponentCount(static_cast<uint8_t>(NumericEnum::Vector2XY)) == 2
 					&& FixedComponentCount(static_cast<uint8_t>(NumericEnum::GeoLatLonE7)) == 2
