@@ -74,6 +74,11 @@
 #include "Drivers/Distance/VL6180X/Calibration.h"
 #include "Drivers/Distance/VL6180X/Driver.h"
 
+// Native standard-speed OneWire transports and DS18B20 temperature sensor.
+#include "Drivers/HardwareInterface/OneWire/BitBangDriver.h"
+#include "Drivers/HardwareInterface/OneWire/UartDriver.h"
+#include "Drivers/Temperature/DS18B20/Driver.h"
+
 // Storage drivers for MB85RC FRAM variants.
 #include "Drivers/Storage/Fram/Mb85Rc/Mb85Rc256v.h"
 

@@ -22,6 +22,7 @@ Modular embedded C++ library for motion-oriented, robotics-oriented, and device-
 - AHRS integrations, including Xio Fusion- and Reefwing-oriented components
 - IMU support for LSM6DS3, QMI8658, and MPU6050 devices
 - Optical-flow and range sensing for MTF-01/02 devices
+- DS18B20 temperature sensing with a caller-provided OneWire-compatible bus
 - Kinematic models, velocity estimation, altitude estimation, and calibration flows
 - ADC models and platform drivers
 
@@ -87,6 +88,8 @@ For task profiling and instrumentation, include this before using `TS::Task`:
 ```cpp
 #include <InertiaTaskInstrumentation.h>
 ```
+
+See [DS18B20](src/Drivers/Temperature/DS18B20/README.md) for its bus, wiring, timing, and error-handling requirements.
 
 Component configuration is documented in README files alongside the source.
 

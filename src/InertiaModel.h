@@ -25,6 +25,8 @@
 #include "Components/HardwareInterface/Serial/Model.h"
 #include "Components/HardwareInterface/I2c/Model.h"
 #include "Components/HardwareInterface/Spi/Model.h"
+#include "Components/HardwareInterface/OneWire/Model.h"
+#include "Drivers/Temperature/DS18B20/Model.h"
 
 // Surface model include.
 #include "Components/Surface/Model.h"
