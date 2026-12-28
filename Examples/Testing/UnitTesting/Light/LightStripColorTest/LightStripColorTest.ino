@@ -39,6 +39,7 @@ void setup()
 	while (!Serial)
 		;;
 	bool pass = LightStripColorTests::RunColorPreparationTests();
+	pass = LightStripColorTests::RunExternalBufferDriverTests() && pass;
 
 #if defined(ARDUINO_ARCH_AVR)
 #if F_CPU == 16000000UL

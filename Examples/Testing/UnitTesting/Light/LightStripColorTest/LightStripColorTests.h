@@ -301,6 +301,83 @@ namespace LightStripColorTests
 				&& rgbwwGray.Channels[3] == 64 && rgbwwGray.Channels[4] == 64, F("RGBWW preparation"));
 	}
 
+	template<typename Format, uint16_t LedCount>
+	struct MockFullStripDriver : Light::ILightColorDriver<Format>
+	{
+		static constexpr size_t ExpectedSize = size_t(LedCount) * Format::ChannelCount;
+		uint8_t Frame[ExpectedSize]{};
+		size_t LastSize = 0;
+		uint16_t PushCount = 0;
+		bool Started = false;
+		bool Ready = true;
+		bool FailPush = false;
+
+		bool Start() override
+		{
+			Started = true;
+			return true;
+		}
+
+		void Stop() override
+		{
+			Started = false;
+		}
+
+		bool IsReady() const override
+		{
+			return Started && Ready;
+		}
+
+		bool Push(const uint8_t* buffer, const size_t size) override
+		{
+			if (!IsReady() || FailPush || buffer == nullptr || size != ExpectedSize) return false;
+			for (size_t index = 0; index < size; ++index) Frame[index] = buffer[index];
+			LastSize = size;
+			++PushCount;
+			return true;
+		}
+	};
+
+	inline bool RunExternalBufferDriverTests()
+	{
+		using MockDriver = MockFullStripDriver<Grb, 3>;
+		using ExtDriver = Light::Strip::ExternalBufferDriver<MockDriver, Grb, 3>;
+
+		MockDriver hardware{};
+		ExtDriver driver(hardware);
+		const uint8_t frame[9] = { 1, 2, 3, 4, 5, 6, 7, 8, 9 };
+		bool pass = true;
+		pass &= Expect(&driver.GetTransport() == &hardware, F("ExternalBufferDriver GetTransport"));
+		pass &= Expect(driver.GetCount() == 3 && driver.GetChannelCount() == 3,
+			F("ExternalBufferDriver dimensions"));
+		pass &= Expect(!driver.IsReady() && driver.GetFrameCount() == 0, F("ExternalBufferDriver initial state"));
+		pass &= Expect(!driver.SetBuffer(nullptr, sizeof(frame)), F("ExternalBufferDriver rejects null buffer"));
+		pass &= Expect(!driver.SetBuffer(frame, sizeof(frame) - 1), F("ExternalBufferDriver rejects wrong size"));
+		pass &= Expect(driver.SetBuffer(frame, sizeof(frame)), F("ExternalBufferDriver stages valid buffer"));
+		pass &= Expect(!driver.Push() && driver.GetFrameCount() == 0,
+			F("ExternalBufferDriver rejects Push before Start"));
+		pass &= Expect(driver.Start() && driver.IsReady(), F("ExternalBufferDriver Start"));
+		pass &= Expect(driver.Push() && driver.GetFrameCount() == 1,
+			F("ExternalBufferDriver Push increments frame count"));
+		pass &= Expect(!driver.Push() && driver.GetFrameCount() == 1,
+			F("ExternalBufferDriver clears staged buffer after Push"));
+		bool bytesMatch = true;
+		for (size_t i = 0; i < sizeof(frame); ++i) bytesMatch &= hardware.Frame[i] == frame[i];
+		pass &= Expect(bytesMatch, F("ExternalBufferDriver forwards frame bytes"));
+
+		hardware.FailPush = true;
+		pass &= Expect(driver.SetBuffer(frame, sizeof(frame)) && !driver.Push() && driver.GetFrameCount() == 1,
+			F("ExternalBufferDriver does not count failed Push"));
+		hardware.FailPush = false;
+		pass &= Expect(driver.Push() && driver.GetFrameCount() == 2,
+			F("ExternalBufferDriver retains buffer and recovers after Push failure"));
+		driver.Stop();
+		pass &= Expect(!driver.IsReady(), F("ExternalBufferDriver Stop"));
+		pass &= Expect(driver.Start() && !driver.Push(),
+			F("ExternalBufferDriver Stop clears staged buffer"));
+		return pass;
+	}
+
 }
 
 #endif

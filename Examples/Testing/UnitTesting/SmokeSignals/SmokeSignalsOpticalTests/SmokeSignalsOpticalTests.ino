@@ -14,7 +14,7 @@ void setup()
 		&& TestMonochromeParallelEquivalence() && TestParallelWaveform<1, OpticalLaneMode::Monochrome>() && TestParallelWaveform<1, OpticalLaneMode::Rgb>()
 		&& TestParallelWaveform<2, OpticalLaneMode::Monochrome>() && TestParallelWaveform<2, OpticalLaneMode::Rgb>()
 		&& TestParallelWaveform<4, OpticalLaneMode::Monochrome>() && TestParallelWaveform<4, OpticalLaneMode::Rgb>()
-		&& TestParallelFailures() && TestParallelStripAdapter();
+		&& TestParallelFailures() && TestParallelStripAdapter() && TestParallelLaneRenderer();
 #if defined(ARDUINO_AVR_MEGA2560) || !defined(ARDUINO_ARCH_AVR)
 	passed = passed && TestParallelWaveform<8, OpticalLaneMode::Monochrome>() && TestParallelWaveform<8, OpticalLaneMode::Rgb>()
 		&& TestParallelWaveform<16, OpticalLaneMode::Monochrome>() && TestParallelWaveform<16, OpticalLaneMode::Rgb>()

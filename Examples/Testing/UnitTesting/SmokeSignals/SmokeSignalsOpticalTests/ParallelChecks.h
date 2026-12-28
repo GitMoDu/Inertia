@@ -201,5 +201,69 @@ static bool TestParallelStripAdapter()
 	return true;
 }
 
+static bool TestParallelLaneRenderer()
+{
+	using Renderer = Inertia::Components::SmokeSignals::Optical::ParallelLaneRenderer<
+		2, 16, 1, 4, OpticalLaneMode::Rgb, 12>;
+	static_assert(Renderer::RequiredLedCount == 11, "4 lanes of 2 LEDs with 1-LED gaps need 11 LEDs.");
+
+	struct Sink : Inertia::Components::SmokeSignals::Optical::IOpticalPixelSink
+	{
+		uint16_t Count = 12;
+		bool Active[12]{};
+		uint8_t Masks[12]{};
+
+		uint16_t GetPixelCount() const override { return Count; }
+
+		void SetPixel(const uint16_t index, const bool active, const uint8_t colorMask) override
+		{
+			if (index < 12)
+			{
+				Active[index] = active;
+				Masks[index] = colorMask;
+			}
+		}
+	} sink;
+
+	Renderer renderer{};
+	const uint8_t payload[] = { 0xA5 };
+	CHECK_PARALLEL(!renderer.IsActive());
+	CHECK_PARALLEL(renderer.Start(nullptr, 1) == Renderer::ErrorEnum::InvalidPayload);
+	CHECK_PARALLEL(renderer.Start(payload, 0) == Renderer::ErrorEnum::InvalidPayload);
+	CHECK_PARALLEL(renderer.Start(payload, 17) == Renderer::ErrorEnum::PayloadTooLarge);
+
+	CHECK_PARALLEL(renderer.Start(payload, sizeof(payload)) == Renderer::ErrorEnum::None);
+	CHECK_PARALLEL(renderer.IsActive());
+	CHECK_PARALLEL(renderer.Start(payload, sizeof(payload)) == Renderer::ErrorEnum::Busy);
+
+	// Pixel count smaller than RequiredLedCount fails cleanly and blacks out all sink pixels.
+	sink.Count = 10;
+	renderer.Render(sink, 0);
+	CHECK_PARALLEL(renderer.GetLastError() == Renderer::ErrorEnum::InvalidPayload);
+	CHECK_PARALLEL(!renderer.IsActive());
+	for (uint8_t i = 0; i < 10; ++i) CHECK_PARALLEL(!sink.Active[i] && sink.Masks[i] == 0);
+
+	// Valid render activates all 4 lane blobs (0-1, 3-4, 6-7, 9-10) and leaves gaps/tail inactive.
+	sink.Count = 12;
+	CHECK_PARALLEL(renderer.Start(payload, sizeof(payload)) == Renderer::ErrorEnum::None);
+	renderer.Render(sink, 0);
+	CHECK_PARALLEL(renderer.IsActive());
+	for (uint8_t lane = 0; lane < 4; ++lane)
+	{
+		const uint8_t start = lane * 3;
+		CHECK_PARALLEL(sink.Active[start] && sink.Masks[start] == 0x07);
+		CHECK_PARALLEL(sink.Active[start + 1] && sink.Masks[start + 1] == 0x07);
+		if (lane < 3) CHECK_PARALLEL(!sink.Active[start + 2] && sink.Masks[start + 2] == 0);
+	}
+	CHECK_PARALLEL(!sink.Active[11] && sink.Masks[11] == 0);
+
+	// Cancel produces a clean blackout on the next Render call.
+	renderer.Cancel();
+	renderer.Render(sink, 100);
+	CHECK_PARALLEL(!renderer.IsActive());
+	for (uint8_t i = 0; i < 12; ++i) CHECK_PARALLEL(!sink.Active[i] && sink.Masks[i] == 0);
+	return true;
+}
+
 #undef CHECK_PARALLEL
 #endif
