@@ -92,6 +92,7 @@
 #include "Components/SmokeSignals/BufferedOutput.h"
 #include "Components/SmokeSignals/Optical/MonochromeOutput.h"
 #include "Components/SmokeSignals/Optical/ParallelOutput.h"
+#include "Components/SmokeSignals/Optical/ParallelLaneRenderer.h"
 
 // STM32 Maple internal flash model.
 #include "Drivers/Storage/Flash/Stm32/Maple/Model.h"
@@ -123,6 +124,7 @@
 // Light model for LED, strips, etc.
 #include "Components/Light/Model.h"
 #include "Components/Light/Strip/Model.h"
+#include "Components/Light/Strip/ExternalBufferDriver.h"
 
 // ADC model.
 #include "Components/Adc/Model.h"

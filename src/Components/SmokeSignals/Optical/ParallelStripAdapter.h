@@ -23,6 +23,8 @@ namespace Inertia
 					{
 						static_assert(Lanes >= 1 && Lanes <= 64 && (Lanes & (Lanes - 1)) == 0, "Invalid lane count.");
 						static_assert(RegionLeds > 0 && LedCount > 0, "Strip and regions must not be empty.");
+						static_assert(Lanes == 1 || GapLeds > 0,
+							"Multi-lane optical output requires at least one gap LED between lanes.");
 						static_assert(uint32_t(RegionLeds) * Lanes + uint32_t(GapLeds) * (Lanes - 1) <= LedCount,
 							"Optical regions exceed the strip.");
 						static_assert(Channels == 3 || Channels == 4, "Expected RGB or RGBW pixels.");
