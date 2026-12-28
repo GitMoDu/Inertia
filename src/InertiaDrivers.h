@@ -18,13 +18,6 @@
 // Storage driver for LittleFS on SPIFFS or built in flash. Ignored if platform does not support LittleFS.
 #include "Drivers/Storage/LittleFs/FileSystem.h"
 
-// AVR EEPROM storage backed by EmbeddedStorage and rotating journals.
-#include "Drivers/Storage/Eeprom/StructStore.h"
-#include "Drivers/Storage/Eeprom/AsyncWriteTask.h"
-#include "Drivers/Storage/Eeprom/VersionedRecordStore.h"
-#include "Drivers/Storage/Eeprom/Journal.h"
-#include "Drivers/Storage/Eeprom/VersionedRecordJournalStore.h"
-
 // Maple STM32F1 internal flash backend.
 #include "Drivers/Storage/Flash/Stm32/Maple/InternalFlash.h"
 
@@ -54,12 +47,6 @@
 #include "Drivers/Uart/VG6328A/StreamDriver.h"
 #include "Drivers/Uart/VG6328A/WatchDogTask.h"
 
-// LSM6DS3 IMU sensor.
-#include "Drivers/Imu/LSM6DS3.h"
-
-// QMI8658 IMU sensor.
-#include "Drivers/Imu/QMI8658.h"
-
 // MPU6050 IMU sensor driver.
 #include "Drivers/Imu/MPU6050/DeviceDriver.h"
 #include "Drivers/Imu/MPU6050/SharedDriver.h"
@@ -81,9 +68,6 @@
 
 // Storage drivers for MB85RC FRAM variants.
 #include "Drivers/Storage/Fram/Mb85Rc/Mb85Rc256v.h"
-
-// SPI SD card driver backed by SdFat when the library is available.
-#include "Drivers/Storage/SdCard/SdFat/SdFatDriver.h"
 
 // Servo drivers for internal peripherals.
 #include "Drivers/Servo/RaspberryPiPico/SliceDriver.h"

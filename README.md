@@ -77,10 +77,16 @@ For the framework’s hardware-independent models and reusable components:
 #include <InertiaModel.h>
 ```
 
-For concrete hardware and platform integrations:
+For concrete hardware and platform integrations implemented natively in Inertia:
 
 ```cpp
 #include <InertiaDrivers.h>
+```
+
+For optional drivers that wrap external third-party libraries (such as `EmbeddedStorage`, `LSM6DS3`, `QMI8658`, and `SdFat`):
+
+```cpp
+#include <InertiaDriverWrappers.h>
 ```
 
 For task profiling and instrumentation, include this before using `TS::Task`:
@@ -111,8 +117,9 @@ Inertia depends on the following libraries:
 | [`EmbeddedStorage`](https://github.com/GitMoDu/EmbeddedStorage) | CRC-checked AVR EEPROM storage and optional EEPROM wear leveling |
 | [`CRC`](https://github.com/RobTillaart/CRC) | CRC8 dependency required by EmbeddedStorage |
 | [`TaskScheduler`](https://github.com/arkhipenko/TaskScheduler) | Cooperative task scheduling through `TS::Task` and `TS::Scheduler` |
+| [`QMI8658`](https://github.com/lahavg/QMI8658-Arduino-Library) | Optional QMI8658 IMU driver on non-AVR targets |
 
-Install these libraries alongside Inertia when using the corresponding components. The EEPROM driver is available on AVR ATmega328P and ATtiny85 targets and requires both `EmbeddedStorage` and `CRC`. `TaskScheduler` is required by Inertia’s task-based components, including lifecycle tasks, buffered logging, timestamp services, asynchronous flash journaling, UART watchdogs, and task profiling.
+Install these libraries alongside Inertia when using the corresponding components. The EEPROM driver is available on AVR ATmega328P and ATtiny85 targets and requires both `EmbeddedStorage` and `CRC`. `TaskScheduler` is required by Inertia’s task-based components, including lifecycle tasks, buffered logging, timestamp services, asynchronous flash journaling, UART watchdogs, and task profiling. The QMI8658 wrapper is available through `<InertiaDriverWrappers.h>` on non-AVR targets when its library is on the compiler's include path and the compiler supports `__has_include`; Arduino sketches using it should include `<QMI8658.h>` before `<InertiaDriverWrappers.h>` so Arduino's library discovery adds the dependency.
 
 Platform-specific features may also require the corresponding Arduino core, filesystem implementation, timer support, or peripheral library for the selected target. Not every Inertia driver requires every platform dependency.
 
@@ -120,7 +127,7 @@ Platform-specific features may also require the corresponding Arduino core, file
 
 `Inertia::Drivers::Storage::Eeprom::StructStore<TData, Version, BaseAddress>` wraps EmbeddedStorage's synchronous CRC-checked `StorageUnit`. `Read` updates its output only when the stored CRC is valid; `Write` synchronously writes the record and verifies it by reading it back. Records must be trivially copyable. `Version` contributes to the default CRC key, so changing it invalidates data written with the previous version; the version is not stored as a separate field. For cooperative writes, use `AsyncStructStore` explicitly; it selects EmbeddedStorage's async storage-unit variants and owns the additional record buffer and polling state.
 
-Include `<InertiaDrivers.h>` to use the backend.
+Include `<EmbeddedStorage.h>` before `<InertiaDriverWrappers.h>` to use the backend (so Arduino's library discovery adds the dependency).
 
 For rotating snapshots, `Inertia::Drivers::Storage::Eeprom::Journal<Entry, BaseAddress, SlotCount, Key>` stores sequence, entry, checksum, and commit marker in each slot. `VersionedRecordJournal` wraps that backend with typed record encoding/decoding, while `AsyncVersionedRecordJournalTask` cooperatively advances one accepted save at a time. Requests made while a save is active or the EEPROM operation lock is unavailable are rejected (`false`), not queued or replaced. The commit marker is written last and the completed slot is verified before the operation is reported successful. See `Examples/Testing/UnitTesting/Storage/EepromStoreTest` for the targeted journal checks.
 

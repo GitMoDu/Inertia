@@ -1,7 +1,8 @@
 #ifndef _INERTIA_DRIVERS_QMI8658_WRAPPER_h
 #define _INERTIA_DRIVERS_QMI8658_WRAPPER_h
 
-#if !defined(ARDUINO_ARCH_AVR)
+#if !defined(ARDUINO_ARCH_AVR) && defined(__has_include)
+#if __has_include(<QMI8658.h>)
 #include <QMI8658.h> // https://github.com/lahavg/QMI8658-Arduino-Library
 
 
@@ -215,5 +216,6 @@ namespace Inertia
 		}
 	}
 }
+#endif
 #endif
 #endif

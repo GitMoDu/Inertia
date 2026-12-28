@@ -2,7 +2,7 @@
 #include <SPI.h>
 #include <SdFat.h>
 #include <InertiaModel.h>
-#include <InertiaDrivers.h>
+#include <InertiaDriverWrappers.h>
 
 #if !defined(SD_FAT_VERSION) || SD_FAT_VERSION < 20000 || SD_FAT_VERSION >= 30000
 #error "SdFat v2 is required for the SD card utility. Install it using Arduino Library Manager."

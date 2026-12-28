@@ -5,8 +5,8 @@
 
 #include <Arduino.h>
 #include <string.h>
-#include <InertiaDrivers.h>
-#include <Drivers/Storage/Eeprom/VersionedRecordStore.h>
+#include <EmbeddedStorage.h>
+#include <InertiaDriverWrappers.h>
 #include <InertiaModel.h>
 #include "JournalFailureByteStore.h"
 
