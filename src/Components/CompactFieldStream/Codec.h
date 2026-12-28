@@ -393,6 +393,19 @@ namespace Inertia
 					return ResultEnum::Success;
 				}
 
+				ResultEnum SkipStructure()
+				{
+					if (!HasVersion || Depth == 0) return ResultEnum::InvalidState;
+					const size_t targetDepth = Depth - 1;
+					EntryStruct entry{};
+					while (Depth > targetDepth)
+					{
+						const ResultEnum result = Next(entry);
+						if (result != ResultEnum::Success) return result;
+					}
+					return ResultEnum::Success;
+				}
+
 				static ResultEnum ReadUnsigned(const EntryStruct& entry, uint64_t& value)
 				{
 					if (entry.Type != EntryTypeEnum::Numeric || entry.Data == nullptr || entry.Size == 0) return ResultEnum::InvalidArgument;
