@@ -1,5 +1,5 @@
 #include <Arduino.h>
-#include <InertiaSmokeSignals.h>
+#include <InertiaModel.h>
 #include <Components/SmokeSignals/OutputTask.h>
 #include <Drivers/Light/LedStrip/Sk6812/Avr/BitBangDriver.h>
 #include <Components/SmokeSignals/Optical/ParallelStripAdapter.h>

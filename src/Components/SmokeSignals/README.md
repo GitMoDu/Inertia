@@ -32,7 +32,7 @@ The [Arduino optical tests](../../../Examples/Testing/UnitTesting/SmokeSignals/S
 
 ## Buffered output and retries
 
-Include `<InertiaSmokeSignals.h>` (or `<Components/SmokeSignals/BufferedOutput.h>`) and construct `BufferedOutput<OutputType, Capacity>` around any SmokeSignals output or `OutputTask`.
+Include `<InertiaModel.h>` (or `<Components/SmokeSignals/BufferedOutput.h>`) and construct `BufferedOutput<OutputType, Capacity>` around any SmokeSignals output or `OutputTask`.
 
 - `Start(bytes, size)` / `Start(PayloadView)` copies opaque bytes into the internal buffer and forwards to the underlying output.
 - `BeginPayload()` / `StartPayload(size)` exposes the internal buffer directly when idle so encoders such as `CompactFieldStream::Encoder` or `CompactFieldStream::Schema::Object::Encode` can serialize zero-copy without allocating a second buffer.
@@ -49,7 +49,7 @@ Scheduling is cooperative, not a real-time guarantee. For optical v1, cells are 
 
 ## Monochrome optical output
 
-Include `<InertiaSmokeSignals.h>` and construct `Optical::MonochromeOutput<MaxPayloadBytes>` with an `Optical::IMonochromeDriver` reference. It uses the same v1 signalling engine as the single-lane monochrome parallel output while preserving a simple boolean driver interface. The output copies the payload and uses the existing v1 framing and timing. The shared conservative buffer lifetime rule above still applies. Payloads must contain 1 through `MaxPayloadBytes` bytes. The balanced 4B/5B codebook is protocol-specific; MicroPrimitive's standard codebook has different symbols.
+Include `<InertiaModel.h>` and construct `Optical::MonochromeOutput<MaxPayloadBytes>` with an `Optical::IMonochromeDriver` reference. It uses the same v1 signalling engine as the single-lane monochrome parallel output while preserving a simple boolean driver interface. The output copies the payload and uses the existing v1 framing and timing. The shared conservative buffer lifetime rule above still applies. Payloads must contain 1 through `MaxPayloadBytes` bytes. The balanced 4B/5B codebook is protocol-specific; MicroPrimitive's standard codebook has different symbols.
 
 The driver must outlive the output. The interfaces are non-owning and must not be deleted through an interface pointer. The synchronous driver implements `bool BeginOpticalOutput()`, `bool WriteOpticalLevel(bool high)`, and `bool EndOpticalOutput()`. `BeginOpticalOutput` acquires resources; failure must leave none acquired. `WriteOpticalLevel` applies the logical signal level before returning, and is called only on the first update or a level change. `EndOpticalOutput` attempts to switch off and release resources before returning, including after cancellation or failure. If it returns false, cleanup has failed and the application must recover the physical output before reuse; a later `BeginOpticalOutput` must reject if resources remain unavailable. Driver operations must finish promptly enough to meet signalling deadlines. A successful write is a synchronous application of the level, not merely a queued request. Drivers requiring asynchronous black-frame confirmation or restoration need a different integration, not this synchronous interface.
 

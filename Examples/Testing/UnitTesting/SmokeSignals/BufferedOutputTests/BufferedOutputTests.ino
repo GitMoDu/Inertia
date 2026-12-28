@@ -2,7 +2,7 @@
 #ifndef _TASK_OO_CALLBACKS
 #define _TASK_OO_CALLBACKS
 #endif
-#include <InertiaSmokeSignals.h>
+#include <InertiaModel.h>
 #include <Components/SmokeSignals/OutputTask.h>
 #include <Components/Odometry/Model.h>
 #include <Components/CompactFieldStream/Schema.h>

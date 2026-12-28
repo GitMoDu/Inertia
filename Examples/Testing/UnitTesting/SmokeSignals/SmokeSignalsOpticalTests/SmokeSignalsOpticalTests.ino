@@ -1,5 +1,5 @@
 #include <Arduino.h>
-#include <InertiaSmokeSignals.h>
+#include <InertiaModel.h>
 #include "OpticalChecks.h"
 #include "StripDriverChecks.h"
 #include "ParallelChecks.h"

@@ -89,7 +89,9 @@
 
 // Finite one-way payload output models.
 #include "Components/SmokeSignals/Model.h"
-#include "Components/SmokeSignals/Optical/Model.h"
+#include "Components/SmokeSignals/BufferedOutput.h"
+#include "Components/SmokeSignals/Optical/MonochromeOutput.h"
+#include "Components/SmokeSignals/Optical/ParallelOutput.h"
 
 // STM32 Maple internal flash model.
 #include "Drivers/Storage/Flash/Stm32/Maple/Model.h"

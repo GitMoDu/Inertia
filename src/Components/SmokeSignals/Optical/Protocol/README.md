@@ -32,5 +32,5 @@ Hardware-independent Layer 1 optical transport for opaque byte payloads (`1..Max
 
 ## Implementations
 
-- Inertia exposes `SmokeSignals::Optical::MonochromeOutput` and `ParallelOutput` via `<InertiaSmokeSignals.h>`; protocol internals are implementation details.
+- Inertia exposes `SmokeSignals::Optical::MonochromeOutput` and `ParallelOutput` via `<InertiaModel.h>`; protocol internals are implementation details.
 - AndroidEmbedded includes a receiver for this wire protocol. Application payload schemas are separate.

@@ -1,6 +1,6 @@
 #include <Arduino.h>
 #include <string.h>
-#include <InertiaSmokeSignals.h>
+#include <InertiaModel.h>
 
 using namespace Inertia::Components::SmokeSignals::Optical::ProtocolDetail;
 using Inertia::Components::SmokeSignals::Optical::LaneModeEnum;

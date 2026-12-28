@@ -1,5 +1,5 @@
 #include <Arduino.h>
-#include <InertiaSmokeSignals.h>
+#include <InertiaModel.h>
 #include <Components/SmokeSignals/OutputTask.h>
 
 #ifndef SMOKE_SIGNALS_LED_PIN
