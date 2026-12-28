@@ -22,18 +22,6 @@ Task blocking does not lose hardware periods while interrupts run. Interrupt blo
 
 StartResult reports invalid configuration, repeated start and competing instances explicitly; stopped reads fail. Timer2 rejects asynchronous/external-clock mode. Stop/destruction restore the saved configuration/count/capture/power state, but cannot restore pending flags or time missed by a previous owner. Timer1 PWM/Servo/profiler and Timer2 PWM/tone cannot operate concurrently with their clock owner. External code must not reconfigure the timer behind the driver.
 
-## Lessons from removed prototypes
-
-The compensated/frame-notification clocks and polling CounterClock/FineClock prototypes have been removed, along with their obsolete tests and polling Timer1 driver. Applications must migrate to `ElapsedClock` with an independent counter source and optional `SmoothedClock`; this is a breaking removal, not a compatibility alias.
-
-- Estimated frame-loss compensation couples timekeeping to transport cooperation and cannot reliably reconstruct elapsed time. Keep the clock source independent of peripheral clients.
-- Polling a raw modulo counter cannot recover missed complete periods. Interrupt-backed period bookkeeping survives task blocking, but still cannot recover multiple periods while interrupts are masked.
-- Keep hardware sampling, rollover extension, time conversion and calibration separate. Preserve rational conversion remainders rather than truncating each read.
-- Schedule fine corrections outside getters. Negative correction withholds future advancement rather than moving published time backward; delayed callbacks aggregate work without per-event loops.
-- Keep rolling reads cheap, snapshots explicit, and lifecycle/error results visible. Respect the source's interrupt-blocking limit rather than substituting frame estimates.
-
-`ArduinoMillisSource` and `MillisecondAccumulator` remain available; the current tests and calibration use `ElapsedClock` and `SmoothedClock`.
-
 ## Coarse and fine tune
 
 `StartResult(prescaler, top, true)` enables coarse TOP mapping: every adjusted period represents the nominal period's logical duration. The logical tick period is `prescaler * 1000000 * nominalPeriod / (F_CPU * actualPeriod)`, reduced rationally before use. Increasing TOP slows reported time; decreasing it speeds time. This changes the time mapping, not oscillator frequency. Tune is configured before start; stop/restart/reinitialize is an explicit new lifetime, not a seamless live tune.
