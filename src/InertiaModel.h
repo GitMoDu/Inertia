@@ -86,6 +86,7 @@
 #include "Components/CompactFieldStream/Codec.h"
 #include "Components/CompactFieldStream/FixedCodec.h"
 #include "Components/CompactFieldStream/Schema.h"
+#include "Components/CompactFieldStream/Documents/ErrorReport.h"
 
 // Finite one-way payload output models.
 #include "Components/SmokeSignals/Model.h"

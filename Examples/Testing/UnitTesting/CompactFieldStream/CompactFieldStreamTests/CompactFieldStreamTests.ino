@@ -3,6 +3,7 @@
 #include "CompactFieldStreamScenarios.h"
 #include "CompactFieldStreamDemo.h"
 #include "CompactFieldStreamSchemaTests.h"
+#include "CompactFieldStreamErrorReportTests.h"
 
 #ifndef CFS_TEST_PROFILE
 #define CFS_TEST_PROFILE 3
@@ -40,6 +41,7 @@ void setup() {
 	passed &= PrintTestGroup(F("Fixed numeric layouts"), CompactFieldStreamTests::FixedLayouts);
 	passed &= PrintTestGroup(F("Text and byte arrays"), CompactFieldStreamTests::VariablePayloads);
 	passed &= PrintTestGroup(F("Typed schema"), CompactFieldStreamSchemaTests::Run);
+	passed &= PrintTestGroup(F("LogEntries and ErrorReport"), CompactFieldStreamErrorReportTests::Run);
 #elif CFS_TEST_PROFILE == 3
 	Serial.println(F("CompactFieldStream profile 3: scenarios"));
 	passed &= PrintTestGroup(F("Battery and flow scenario"), CompactFieldStreamScenarios::BatteryAndFlow);
