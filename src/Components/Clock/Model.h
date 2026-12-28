@@ -10,6 +10,8 @@ namespace Inertia
 	{
 		namespace Clock
 		{
+			static constexpr uint32_t LOG_TAG = 2597699578UL; // Random unique tag for Clock logs.
+
 			enum class ClockState : uint8_t { Stopped, Running, Faulted };
 
 			enum class ClockResult : uint8_t

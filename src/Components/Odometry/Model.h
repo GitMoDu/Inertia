@@ -12,6 +12,8 @@ namespace Inertia
 	{
 		namespace Odometry
 		{
+			static constexpr uint32_t LOG_TAG = 1056187761UL; // Random unique tag for Odometry logs.
+
 			using counter_t = uint64_t;
 
 			using duration_seconds_t = uint64_t;
