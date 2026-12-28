@@ -188,7 +188,7 @@ void PrintTestMetadata()
 
 bool TestMillisecondRemainderCarry()
 {
-	Inertia::Components::DateTime::MillisecondAccumulator accumulator;
+	Inertia::Components::Clock::MillisecondAccumulator accumulator;
 	accumulator.Accumulate(999);
 	if (accumulator.ConsumeSeconds() != 0 || accumulator.GetAccumulatedMillis() != 999) { return false; }
 	accumulator.Accumulate(1);
@@ -213,7 +213,7 @@ bool TestMillisecondRemainderCarry()
 template<typename T>
 bool TestUnsignedAccumulatorInput(const T elapsedMillis, const uint64_t expectedMillis)
 {
-	Inertia::Components::DateTime::MillisecondAccumulator accumulator;
+	Inertia::Components::Clock::MillisecondAccumulator accumulator;
 	accumulator.Accumulate(elapsedMillis);
 	return accumulator.GetAccumulatedMillis() == expectedMillis;
 }
@@ -221,7 +221,7 @@ bool TestUnsignedAccumulatorInput(const T elapsedMillis, const uint64_t expected
 template<typename T>
 bool TestSignedAccumulatorInput(const T elapsedMillis, const uint64_t expectedMillis)
 {
-	Inertia::Components::DateTime::MillisecondAccumulator accumulator;
+	Inertia::Components::Clock::MillisecondAccumulator accumulator;
 	accumulator.Accumulate(static_cast<T>(-1));
 	if (accumulator.GetAccumulatedMillis() != 0) { return false; }
 	accumulator.Accumulate(elapsedMillis);

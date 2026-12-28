@@ -6,6 +6,10 @@
 #include "Drivers/TaskProfiler/SamplingTimers/StmSamplingTimer.h"
 #include "Drivers/TaskProfiler/SamplingTimers/AvrSamplingTimer.h"
 
+// Timer-backed counter sources. Interrupt vectors are bound explicitly by the application.
+#include "Drivers/Clock/AvrTimer1InterruptCounter.h"
+#include "Drivers/Clock/AvrTimer2Counter.h"
+
 // Hardware interface driver base and helpers.
 #include "Drivers/HardwareInterface/Serial/SerialInterface.h"
 #include "Drivers/HardwareInterface/I2c/I2cInterface.h"
@@ -100,8 +104,6 @@
 #include "Drivers/Light/LedStrip/Sk6812/Stm32/DmaDriver.h"
 #include "Drivers/Light/LedStrip/Sk6812/RaspberryPiPico/PioDriver.h"
 #include "Drivers/Light/LedStrip/RepeatingFrame.h"
-#include "Drivers/Light/LedStrip/FrameCompensatedClock.h"
-#include "Drivers/Light/LedStrip/FrameNotifyingTransport.h"
 #include "Drivers/Light/LedStrip/Transport/Avr/RepeatingBitBangTransport.h"
 
 #include "Drivers/Adc/RaspberryPiPico/AdcDriver.h"

@@ -1,5 +1,5 @@
-#ifndef _INERTIA_COMPONENTS_DATE_TIME_ARDUINO_MILLIS_SOURCE_h_
-#define _INERTIA_COMPONENTS_DATE_TIME_ARDUINO_MILLIS_SOURCE_h_
+#ifndef _INERTIA_COMPONENTS_CLOCK_ARDUINO_MILLIS_SOURCE_h_
+#define _INERTIA_COMPONENTS_CLOCK_ARDUINO_MILLIS_SOURCE_h_
 
 #if defined(ARDUINO)
 #include <Arduino.h>
@@ -9,7 +9,7 @@ namespace Inertia
 {
 	namespace Components
 	{
-		namespace DateTime
+		namespace Clock
 		{
 			struct ArduinoMillisSource
 			{

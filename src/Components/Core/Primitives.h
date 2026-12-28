@@ -4,6 +4,7 @@
 //#include "Platform.h"
 
 #include <stdint.h>
+#include "TimestampTypes.h"
 
 #include <IntegerSignal.h>
 #include <IntegerTrigonometry.h>
@@ -203,29 +204,6 @@ namespace Inertia
 		{
 			uint8_t quality; // 0-255.
 		};
-
-		struct overflow_timestamp16_t
-		{
-			uint32_t timestamp;
-			uint16_t overflows;
-
-			overflow_timestamp16_t(const uint32_t timestamp, const uint16_t overflows)
-				: timestamp(timestamp)
-				, overflows(overflows)
-			{}
-		};
-
-		struct overflow_timestamp32_t
-		{
-			uint32_t timestamp;
-			uint32_t overflows;
-
-			overflow_timestamp32_t(const uint32_t timestamp, const uint32_t overflows)
-				: timestamp(timestamp)
-				, overflows(overflows)
-			{}
-		};
-
 
 		/// <summary>
 		/// Converts an angle in degrees to the integer angle representation used by the system, normalizing and rounding as needed.

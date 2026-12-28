@@ -34,9 +34,13 @@
 #include "Components/Timestamp/Model.h"
 #include "Components/Timestamp/MillisTimestampSource.h"
 #include "Components/DateTime/Model.h"
-#include "Components/DateTime/MillisecondAccumulator.h"
-#include "Components/DateTime/CompensatedClock.h"
-#include "Components/DateTime/ArduinoMillisSource.h"
+#include "Components/Clock/Model.h"
+#include "Components/Clock/MillisecondAccumulator.h"
+#include "Components/Clock/ArduinoMillisSource.h"
+#include "Components/Clock/ElapsedClock.h"
+#include "Components/Clock/SmoothedClock.h"
+#include "Components/Clock/ClockTask.h"
+#include "Components/Clock/TimerTune.h"
 
 // Storage allocation model and allocator.
 #include "Components/Storage/Allocation/Model.h"

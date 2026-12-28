@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Elapsed clock calibration</title>
+<style>
+body{font:16px system-ui,sans-serif;max-width:850px;margin:2rem auto;padding:0 1rem;line-height:1.5;color:#17233a}section{border:1px solid #c8d2e0;border-radius:8px;padding:1rem;margin:1rem 0}input{width:9rem;padding:.3rem}button{padding:.5rem;margin:.25rem}pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:16rem;overflow:auto;background:#f3f5f8;padding:.6rem}.warning{background:#fff4d8}
+</style>
+</head>
+<body>
+<h1>Elapsed clock calibration</h1>
+<section class="warning">Upload the ElapsedClockCalibration sketch first. The board reports its implemented hardware sources (Uno: Timer1 and Timer2). The selected timer is exclusively owned; avoid competing PWM, Servo, tone or other timer users. Close the serial monitor. Use Chrome or Edge with Web Serial in a secure context. This page sends no data to a server and saves nothing to the board.</section>
+<section>
+<h2>1. Connect</h2>
+<button id="connect">Connect</button><button id="disconnect" disabled>Disconnect</button>
+<p>Status: <strong id="status">Disconnected</strong></p>
+<label>Clock source <select id="source" disabled></select></label>
+</section>
+<section>
+<h2>2. Measure and verify</h2>
+<label>Duration (seconds) <input id="duration" type="number" min="30" max="1800" step="1" value="120"></label><br>
+<label>Verification rate (ppb) <input id="rate" type="number" min="-999999999" max="999999999" step="1" value="0"></label><br>
+<button id="measure" disabled>Measure uncorrected</button><button id="verify" disabled>Verify rate</button>
+<p id="result">No measurement yet.</p>
+<p>Reference time is the browser's monotonic clock between received BEGIN and END messages. USB buffering, serial transmission and browser scheduling introduce unknown endpoint error; repeat longer measurements and compare results. The board may continue running after disconnection. The calculated rate is a candidate, not an automatic correction.</p>
+</section>
+<section><h2>Log</h2><pre id="log"></pre></section>
+<script src="calibration.js"></script>
+</body>
+</html>

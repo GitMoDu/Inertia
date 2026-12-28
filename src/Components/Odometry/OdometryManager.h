@@ -3,8 +3,8 @@
 
 #define _TASK_OO_CALLBACKS
 #include <TSchedulerDeclarations.hpp>
-#include "../DateTime/ArduinoMillisSource.h"
-#include "../DateTime/MillisecondAccumulator.h"
+#include "../Clock/ArduinoMillisSource.h"
+#include "../Clock/MillisecondAccumulator.h"
 #include "Model.h"
 
 namespace Inertia
@@ -21,7 +21,7 @@ namespace Inertia
 				typename AsyncWriteTaskType,
 				uint32_t updatePeriodMillis = 1000UL * 1UL,
 				uint32_t writePeriodMillis = 1000UL * 60UL * 60UL,
-				typename TimeSourceType = DateTime::ArduinoMillisSource
+				typename TimeSourceType = Clock::ArduinoMillisSource
 			>
 			class OdometryManagerTask : private TS::Task
 			{
@@ -49,7 +49,7 @@ namespace Inertia
 					EnumCount
 				};
 
-				DateTime::MillisecondAccumulator UptimeAccumulator{};
+				Clock::MillisecondAccumulator UptimeAccumulator{};
 				StorageType CurrentRecord{};
 				uint32_t LastWriteMillis = 0;
 				uint32_t LastInternalUpdateMillis = 0;

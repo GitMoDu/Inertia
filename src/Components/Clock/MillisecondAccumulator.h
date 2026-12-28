@@ -1,13 +1,13 @@
-#ifndef _INERTIA_COMPONENTS_DATE_TIME_MILLISECOND_ACCUMULATOR_h_
-#define _INERTIA_COMPONENTS_DATE_TIME_MILLISECOND_ACCUMULATOR_h_
+#ifndef _INERTIA_COMPONENTS_CLOCK_MILLISECOND_ACCUMULATOR_h_
+#define _INERTIA_COMPONENTS_CLOCK_MILLISECOND_ACCUMULATOR_h_
 
-#include "Model.h"
+#include "../DateTime/Model.h"
 
 namespace Inertia
 {
 	namespace Components
 	{
-		namespace DateTime
+		namespace Clock
 		{
 			/// <summary>
 			/// Accumulates elapsed milliseconds and consumes whole requested time units.
@@ -39,9 +39,9 @@ namespace Inertia
 				}
 
 				uint64_t ConsumeMilliseconds() { return Consume<1>(); }
-				uint64_t ConsumeSeconds() { return Consume<MillisecondsPerSecond>(); }
-				uint64_t ConsumeHours() { return Consume<MillisecondsPerHour>(); }
-				uint64_t ConsumeDays() { return Consume<MillisecondsPerDay>(); }
+				uint64_t ConsumeSeconds() { return Consume<DateTime::MillisecondsPerSecond>(); }
+				uint64_t ConsumeHours() { return Consume<DateTime::MillisecondsPerHour>(); }
+				uint64_t ConsumeDays() { return Consume<DateTime::MillisecondsPerDay>(); }
 				uint64_t GetAccumulatedMillis() const { return AccumulatedMillis; }
 
 				void Reset()
