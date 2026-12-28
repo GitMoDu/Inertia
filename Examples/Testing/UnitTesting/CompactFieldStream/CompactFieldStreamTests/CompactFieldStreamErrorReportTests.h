@@ -27,20 +27,21 @@ namespace CompactFieldStreamErrorReportTests
 			&& a.Value == b.Value;
 	}
 
-	inline bool ExpectBeginConcept(Decoder& decoder, uint64_t conceptId)
+#if defined(ARDUINO_ARCH_AVR)
+	__attribute__((noinline))
+#endif
+	inline bool ExpectBeginConcept(Decoder& decoder, ConceptEnum concept)
 	{
 		EntryStruct entry{};
 		return decoder.Next(entry) == ResultEnum::Success
 			&& entry.Type == EntryTypeEnum::Meta
 			&& entry.Code == static_cast<uint8_t>(MetaEnum::StructureBeginId)
-			&& entry.Parameter == conceptId;
+			&& entry.Parameter == static_cast<uint64_t>(concept);
 	}
 
-	inline bool ExpectBeginConcept(Decoder& decoder, ConceptEnum concept)
-	{
-		return ExpectBeginConcept(decoder, static_cast<uint64_t>(concept));
-	}
-
+#if defined(ARDUINO_ARCH_AVR)
+	__attribute__((noinline))
+#endif
 	inline bool ExpectEnd(Decoder& decoder)
 	{
 		EntryStruct entry{};
@@ -49,7 +50,10 @@ namespace CompactFieldStreamErrorReportTests
 			&& entry.Code == static_cast<uint8_t>(MetaEnum::StructureEnd);
 	}
 
-	inline bool ExpectUnsigned(Decoder& decoder, NumericEnum code, uint64_t expected)
+#if defined(ARDUINO_ARCH_AVR)
+	__attribute__((noinline))
+#endif
+	inline bool ExpectUnsigned(Decoder& decoder, NumericEnum code, uint32_t expected)
 	{
 		EntryStruct entry{};
 		uint64_t actual = 0;
@@ -60,6 +64,45 @@ namespace CompactFieldStreamErrorReportTests
 			&& actual == expected;
 	}
 
+#if defined(ARDUINO_ARCH_AVR)
+	__attribute__((noinline))
+#endif
+	inline bool ExpectSigned(Decoder& decoder, NumericEnum code, int32_t expected)
+	{
+		EntryStruct entry{};
+		int64_t actual = 0;
+		return decoder.Next(entry) == ResultEnum::Success
+			&& entry.Type == EntryTypeEnum::Numeric
+			&& entry.Code == static_cast<uint8_t>(code)
+			&& Decoder::ReadSigned(entry, actual) == ResultEnum::Success
+			&& actual == expected;
+	}
+
+#if defined(ARDUINO_ARCH_AVR)
+	__attribute__((noinline))
+#endif
+	inline bool ExpectConceptCode(Decoder& decoder, ConceptEnum concept, uint32_t expectedCode)
+	{
+		return ExpectBeginConcept(decoder, concept)
+			&& ExpectUnsigned(decoder, NumericEnum::Code, expectedCode)
+			&& ExpectEnd(decoder);
+	}
+
+#if defined(ARDUINO_ARCH_AVR)
+	__attribute__((noinline))
+#endif
+	inline bool ExpectFirmware(Decoder& decoder, uint16_t major, uint16_t minor, uint16_t patch)
+	{
+		return ExpectBeginConcept(decoder, ConceptEnum::Firmware)
+			&& ExpectUnsigned(decoder, NumericEnum::VersionMajor, major)
+			&& ExpectUnsigned(decoder, NumericEnum::VersionMinor, minor)
+			&& ExpectUnsigned(decoder, NumericEnum::VersionPatch, patch)
+			&& ExpectEnd(decoder);
+	}
+
+#if defined(ARDUINO_ARCH_AVR)
+	__attribute__((noinline))
+#endif
 	inline bool ExpectBaseId(Decoder& decoder)
 	{
 		uint64_t streamVersion = 0;
@@ -71,6 +114,9 @@ namespace CompactFieldStreamErrorReportTests
 			&& ExpectEnd(decoder);
 	}
 
+#if defined(ARDUINO_ARCH_AVR)
+	__attribute__((noinline))
+#endif
 	inline bool ExpectLogSection(Decoder& decoder, const LogEntryStruct* expected, size_t expectedCount)
 	{
 		EntryStruct entry{};
@@ -179,25 +225,46 @@ namespace CompactFieldStreamErrorReportTests
 				static_cast<uint8_t>(Inertia::Components::Odometry::OdometryErrorEnum::LoadFailed), 0 }
 		};
 		const ErrorReport::FirmwareVersionStruct firmware{ 1, 2, 3 };
+		const ErrorReport::ErrorInfoStruct errorInfo{
+			Cfs::Documents::BootErrorEnum::OdometryFailed,
+			Cfs::Documents::ResetCauseEnum::BrownOut
+		};
 
 		uint8_t buffer[80]{};
 		size_t size = 0;
-		if (!ErrorReport::Build(buffer, sizeof(buffer), size, entries, 3, 42UL, firmware)) return false;
-		// Minimal 25 + 16 (2 extra entries) + 5 (Device { Code=42 }) + 9 (Firmware { 1, 2, 3 }) = 55 bytes.
-		if (size != 55) return false;
+		if (!ErrorReport::Build(buffer, sizeof(buffer), size, entries, 3, 42UL, firmware, errorInfo)) return false;
+		// Minimal 25 + 16 (2 extra entries) + 5 (Device) + 9 (Firmware) + 13 (Error { Boot, Reset }) = 68 bytes.
+		if (size != 68) return false;
 
 		Decoder decoder(buffer, size);
 		EntryStruct tail{};
 		return ExpectBaseId(decoder)
-			&& ExpectBeginConcept(decoder, ConceptEnum::Device)
-			&& ExpectUnsigned(decoder, NumericEnum::Code, 42UL)
-			&& ExpectEnd(decoder)
-			&& ExpectBeginConcept(decoder, ConceptEnum::Firmware)
-			&& ExpectUnsigned(decoder, NumericEnum::VersionMajor, 1)
-			&& ExpectUnsigned(decoder, NumericEnum::VersionMinor, 2)
-			&& ExpectUnsigned(decoder, NumericEnum::VersionPatch, 3)
+			&& ExpectConceptCode(decoder, ConceptEnum::Device, 42UL)
+			&& ExpectFirmware(decoder, 1, 2, 3)
+			&& ExpectBeginConcept(decoder, ConceptEnum::Error)
+			&& ExpectConceptCode(decoder, ConceptEnum::Boot, static_cast<uint8_t>(Cfs::Documents::BootErrorEnum::OdometryFailed))
+			&& ExpectConceptCode(decoder, ConceptEnum::Reset, static_cast<uint8_t>(Cfs::Documents::ResetCauseEnum::BrownOut))
 			&& ExpectEnd(decoder)
 			&& ExpectLogSection(decoder, entries, 3)
+			&& decoder.Next(tail) == ResultEnum::End;
+	}
+
+	inline bool ErrorReportBootOnlyWithZeroLogEntries()
+	{
+		const ErrorReport::ErrorInfoStruct bootOnly{ Cfs::Documents::BootErrorEnum::ClockInitFailed };
+		uint8_t buffer[48]{};
+		size_t size = 0;
+		if (!ErrorReport::Build(buffer, sizeof(buffer), size, bootOnly)) return false;
+		// 1 (ver) + 11 (Id) + 8 (Error { Boot { Code } }) + 5 (Log { LogEntries[0] }) = 25 bytes exact.
+		if (size != 25) return false;
+
+		Decoder decoder(buffer, size);
+		EntryStruct tail{};
+		return ExpectBaseId(decoder)
+			&& ExpectBeginConcept(decoder, ConceptEnum::Error)
+			&& ExpectConceptCode(decoder, ConceptEnum::Boot, static_cast<uint8_t>(Cfs::Documents::BootErrorEnum::ClockInitFailed))
+			&& ExpectEnd(decoder)
+			&& ExpectLogSection(decoder, nullptr, 0)
 			&& decoder.Next(tail) == ResultEnum::End;
 	}
 
@@ -209,6 +276,7 @@ namespace CompactFieldStreamErrorReportTests
 
 		if (ErrorReport::Build(buffer, sizeof(buffer), size, nullptr, 1) || size != 0) return false;
 		if (ErrorReport::Build(buffer, sizeof(buffer), size, &entry, 0) || size != 0) return false;
+		if (ErrorReport::Build(buffer, sizeof(buffer), size, ErrorReport::ErrorInfoStruct{}) || size != 0) return false;
 		if (ErrorReport::Build(buffer, sizeof(buffer), size, &entry, ErrorReport::MaxEntries + 1) || size != 0) return false;
 		return true;
 	}
@@ -236,23 +304,27 @@ namespace CompactFieldStreamErrorReportTests
 
 	inline bool ErrorReportExtendedWithSchema()
 	{
-		using CustomReport = ErrorReport::Extended<
-			ConsumerErrorExtras,
-			Cfs::Schema::Structure<
-				ConsumerErrorExtras, ConsumerErrorExtras::HardwareInfo, &ConsumerErrorExtras::Hardware,
-				static_cast<uint64_t>(ConceptEnum::Hardware),
-				Cfs::Schema::Scalar<ConsumerErrorExtras::HardwareInfo, uint8_t, &ConsumerErrorExtras::HardwareInfo::Code,
-					static_cast<uint8_t>(NumericEnum::Code)>>,
-			Cfs::Schema::Structure<
-				ConsumerErrorExtras, ConsumerErrorExtras::PowerInfo, &ConsumerErrorExtras::Power,
-				static_cast<uint64_t>(ConceptEnum::Power),
-				Cfs::Schema::Scalar<ConsumerErrorExtras::PowerInfo, int16_t, &ConsumerErrorExtras::PowerInfo::VoltageMillivolts,
-					static_cast<uint8_t>(NumericEnum::VoltageMillivolts)>>,
-			Cfs::Schema::Structure<
-				ConsumerErrorExtras, ConsumerErrorExtras::CustomInfo, &ConsumerErrorExtras::Custom,
-				Cfs::WireBand::ConsumerConceptBegin + 1,
-				Cfs::Schema::Scalar<ConsumerErrorExtras::CustomInfo, uint16_t, &ConsumerErrorExtras::CustomInfo::CodeA, 200>,
-				Cfs::Schema::Scalar<ConsumerErrorExtras::CustomInfo, int16_t, &ConsumerErrorExtras::CustomInfo::DeltaB, 201>>>;
+		using HardwareField = Cfs::Schema::Structure<
+			ConsumerErrorExtras, ConsumerErrorExtras::HardwareInfo, &ConsumerErrorExtras::Hardware,
+			static_cast<uint64_t>(ConceptEnum::Hardware),
+			Cfs::Schema::Scalar<ConsumerErrorExtras::HardwareInfo, uint8_t, &ConsumerErrorExtras::HardwareInfo::Code,
+				static_cast<uint8_t>(NumericEnum::Code)>>;
+		using PowerField = Cfs::Schema::Structure<
+			ConsumerErrorExtras, ConsumerErrorExtras::PowerInfo, &ConsumerErrorExtras::Power,
+			static_cast<uint64_t>(ConceptEnum::Power),
+			Cfs::Schema::Scalar<ConsumerErrorExtras::PowerInfo, int16_t, &ConsumerErrorExtras::PowerInfo::VoltageMillivolts,
+				static_cast<uint8_t>(NumericEnum::VoltageMillivolts)>>;
+		using CustomField = Cfs::Schema::Structure<
+			ConsumerErrorExtras, ConsumerErrorExtras::CustomInfo, &ConsumerErrorExtras::Custom,
+			Cfs::WireBand::ConsumerConceptBegin + 1,
+			Cfs::Schema::Scalar<ConsumerErrorExtras::CustomInfo, uint16_t, &ConsumerErrorExtras::CustomInfo::CodeA, 200>,
+			Cfs::Schema::Scalar<ConsumerErrorExtras::CustomInfo, int16_t, &ConsumerErrorExtras::CustomInfo::DeltaB, 201>>;
+
+		using CustomReport = ErrorReport::Extended<ConsumerErrorExtras, HardwareField, PowerField, CustomField>;
+		using ErrorOnlyReport = ErrorReport::ExtendedError<ConsumerErrorExtras, HardwareField>;
+		using ComposedReport = ErrorReport::Compose<
+			ErrorReport::Section<ConsumerErrorExtras, HardwareField>,
+			ErrorReport::Section<ConsumerErrorExtras, PowerField>>;
 
 		const LogEntryStruct fault{
 			Inertia::Components::Odometry::LOG_TAG,
@@ -268,52 +340,96 @@ namespace CompactFieldStreamErrorReportTests
 		size_t size = 0;
 		if (!CustomReport::Build(buffer, sizeof(buffer), size, fault, extras, 77UL, firmware)) return false;
 
-		// Verify base sections + extra Schema::Fields round-trip.
-		Decoder decoder(buffer, size);
-		ConsumerErrorExtras decodedExtras{};
-		EntryStruct tail{};
-		if (!ExpectBaseId(decoder)
-			|| !ExpectBeginConcept(decoder, ConceptEnum::Device)
-			|| !ExpectUnsigned(decoder, NumericEnum::Code, 77UL)
-			|| !ExpectEnd(decoder)
-			|| !ExpectBeginConcept(decoder, ConceptEnum::Firmware)
-			|| !ExpectUnsigned(decoder, NumericEnum::VersionMajor, 2)
-			|| !ExpectUnsigned(decoder, NumericEnum::VersionMinor, 1)
-			|| !ExpectUnsigned(decoder, NumericEnum::VersionPatch, 0)
-			|| !ExpectEnd(decoder)
-			|| !ExpectLogSection(decoder, &fault, 1)
-			|| !CustomReport::ExtraFields::Read(decoder, decodedExtras).IsSuccess()
-			|| decoder.Next(tail) != ResultEnum::End)
+		// Verify base sections + report-root Schema::Fields round-trip.
 		{
-			return false;
-		}
-		if (decodedExtras.Hardware.Code != 3
-			|| decodedExtras.Power.VoltageMillivolts != -125
-			|| decodedExtras.Custom.CodeA != 300
-			|| decodedExtras.Custom.DeltaB != -42)
-		{
-			return false;
+			Decoder decoder(buffer, size);
+			ConsumerErrorExtras decodedExtras{};
+			EntryStruct tail{};
+			if (!ExpectBaseId(decoder)
+				|| !ExpectConceptCode(decoder, ConceptEnum::Device, 77UL)
+				|| !ExpectFirmware(decoder, 2, 1, 0)
+				|| !ExpectLogSection(decoder, &fault, 1)
+				|| !CustomReport::ExtraFields::Read(decoder, decodedExtras).IsSuccess()
+				|| decoder.Next(tail) != ResultEnum::End)
+			{
+				return false;
+			}
+			if (decodedExtras.Hardware.Code != 3
+				|| decodedExtras.Power.VoltageMillivolts != -125
+				|| decodedExtras.Custom.CodeA != 300
+				|| decodedExtras.Custom.DeltaB != -42)
+			{
+				return false;
+			}
 		}
 
 		// Verify Decoder::SkipStructure skips all extra consumer structures cleanly.
-		Decoder skipDecoder(buffer, size);
-		if (!ExpectBaseId(skipDecoder)) return false;
-		uint8_t skipped = 0;
-		EntryStruct entry{};
-		while (true)
 		{
-			const ResultEnum res = skipDecoder.Next(entry);
-			if (res == ResultEnum::End) break;
-			if (res != ResultEnum::Success) return false;
-			if (entry.Type == EntryTypeEnum::Meta
-				&& entry.Code == static_cast<uint8_t>(MetaEnum::StructureBeginId))
+			Decoder skipDecoder(buffer, size);
+			if (!ExpectBaseId(skipDecoder)) return false;
+			uint8_t skipped = 0;
+			EntryStruct entry{};
+			while (true)
 			{
-				if (skipDecoder.SkipStructure() != ResultEnum::Success) return false;
-				++skipped;
+				const ResultEnum res = skipDecoder.Next(entry);
+				if (res == ResultEnum::End) break;
+				if (res != ResultEnum::Success) return false;
+				if (entry.Type == EntryTypeEnum::Meta
+					&& entry.Code == static_cast<uint8_t>(MetaEnum::StructureBeginId))
+				{
+					if (skipDecoder.SkipStructure() != ResultEnum::Success) return false;
+					++skipped;
+				}
+			}
+			// Device + Firmware + Log + Hardware + Power + Custom = 6 structures after Id.
+			if (skipped != 6) return false;
+		}
+
+		// Verify ExtendedError: custom field inside Error { ... } with no Boot/Reset and 0 log entries.
+		if (!ErrorOnlyReport::Build(buffer, sizeof(buffer), size, extras)) return false;
+		{
+			Decoder decoder(buffer, size);
+			EntryStruct tail{};
+			if (!ExpectBaseId(decoder)
+				|| !ExpectBeginConcept(decoder, ConceptEnum::Error)
+				|| !ExpectConceptCode(decoder, ConceptEnum::Hardware, 3)
+				|| !ExpectEnd(decoder)
+				|| !ExpectLogSection(decoder, nullptr, 0)
+				|| decoder.Next(tail) != ResultEnum::End)
+			{
+				return false;
 			}
 		}
-		// Device + Firmware + Log + Hardware + Power + Custom = 6 structures after Id.
-		return skipped == 6;
+
+		// Verify Compose: custom field inside Error { ... } alongside Reset + custom field at report root.
+		const ErrorReport::ErrorInfoStruct resetOnly{
+			Cfs::Documents::BootErrorEnum::None,
+			Cfs::Documents::ResetCauseEnum::Watchdog
+		};
+		if (!ComposedReport::Build(buffer, sizeof(buffer), size, fault, extras, extras, 9UL, ErrorReport::FirmwareVersionStruct{}, resetOnly))
+		{
+			return false;
+		}
+		{
+			Decoder decoder(buffer, size);
+			EntryStruct tail{};
+			if (!ExpectBaseId(decoder)
+				|| !ExpectConceptCode(decoder, ConceptEnum::Device, 9UL)
+				|| !ExpectBeginConcept(decoder, ConceptEnum::Error)
+				|| !ExpectConceptCode(decoder, ConceptEnum::Reset, static_cast<uint8_t>(Cfs::Documents::ResetCauseEnum::Watchdog))
+				|| !ExpectConceptCode(decoder, ConceptEnum::Hardware, 3)
+				|| !ExpectEnd(decoder)
+				|| !ExpectLogSection(decoder, &fault, 1)
+				|| !ExpectBeginConcept(decoder, ConceptEnum::Power)
+				|| !ExpectSigned(decoder, NumericEnum::VoltageMillivolts, -125)
+				|| !ExpectEnd(decoder)
+				|| decoder.Next(tail) != ResultEnum::End)
+			{
+				return false;
+			}
+		}
+
+		return true;
 	}
 
 	inline bool Run()
@@ -321,6 +437,7 @@ namespace CompactFieldStreamErrorReportTests
 		return LogEntriesFieldCodec()
 			&& ErrorReportMinimal()
 			&& ErrorReportWithDeviceAndFirmware()
+			&& ErrorReportBootOnlyWithZeroLogEntries()
 			&& ErrorReportValidationErrors()
 			&& ErrorReportExtendedWithSchema();
 	}

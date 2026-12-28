@@ -5,10 +5,11 @@ Compile and upload the existing `CompactFieldStreamTests` sketch. To fit smaller
 1. Codec semantics, numeric boundaries, structures, errors and fixed buffers.
 2. Fixed numeric layouts, UTF-8, byte arrays and typed schema regression.
 3. Eight scenario round trips and the simulated snapshot demo.
+4. Documents (`LogEntries` and `ErrorReport` including `Extended`, `ExtendedError`, and `Compose`).
 
 The separate `CompactFieldStreamSchemaExample` sketch compares manually and automatically encoded golden bytes and cross-decodes a nested report at 115200 baud. Automatic decoding fills the exposed `Value` of a `Schema::ObjectDecoder` directly, without copying the report back. Schema tests include version, ordering, concept, range and malformed-input failures with unchanged destination values for atomic decoding, plus hosted no-copy decoding and its partial-update failure behavior.
 
-Run all three profiles for the full suite. Each reports its profile and result at 115200 baud; a passed result applies only to the selected profile. The test name is sent before the test runs, making a stall identifiable. Scenario fixtures are stored in program memory on AVR to reduce SRAM use. No additional test project is required.
+Run all four profiles for the full suite. Each reports its profile and result at 115200 baud; a passed result applies only to the selected profile. The test name is sent before the test runs, making a stall identifiable. Scenario fixtures are stored in program memory on AVR to reduce SRAM use. No additional test project is required.
 
 This test corpus targets the new entry codec:
 
@@ -39,5 +40,6 @@ A separator replaces an end and an anonymous begin; after each separator the nex
 arduino-cli compile --fqbn arduino:avr:uno --build-property "compiler.cpp.extra_flags=-DCFS_TEST_PROFILE=1" Examples\Testing\UnitTesting\CompactFieldStream\CompactFieldStreamTests
 arduino-cli compile --fqbn arduino:avr:uno --build-property "compiler.cpp.extra_flags=-DCFS_TEST_PROFILE=2" Examples\Testing\UnitTesting\CompactFieldStream\CompactFieldStreamTests
 arduino-cli compile --fqbn arduino:avr:uno --build-property "compiler.cpp.extra_flags=-DCFS_TEST_PROFILE=3" Examples\Testing\UnitTesting\CompactFieldStream\CompactFieldStreamTests
+arduino-cli compile --fqbn arduino:avr:uno --build-property "compiler.cpp.extra_flags=-DCFS_TEST_PROFILE=4" Examples\Testing\UnitTesting\CompactFieldStream\CompactFieldStreamTests
 arduino-cli compile --fqbn arduino:avr:uno Examples\Testing\UnitTesting\CompactFieldStream\CompactFieldStreamSchemaExample
 ```

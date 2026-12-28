@@ -9,8 +9,8 @@
 #define CFS_TEST_PROFILE 3
 #endif
 
-#if CFS_TEST_PROFILE < 1 || CFS_TEST_PROFILE > 3
-#error CFS_TEST_PROFILE must be 1 (codec), 2 (layouts), or 3 (scenarios).
+#if CFS_TEST_PROFILE < 1 || CFS_TEST_PROFILE > 4
+#error CFS_TEST_PROFILE must be 1 (codec), 2 (layouts), 3 (scenarios), or 4 (documents).
 #endif
 
 static bool PrintTestGroup(const __FlashStringHelper* name, bool (*run)()) {
@@ -41,7 +41,6 @@ void setup() {
 	passed &= PrintTestGroup(F("Fixed numeric layouts"), CompactFieldStreamTests::FixedLayouts);
 	passed &= PrintTestGroup(F("Text and byte arrays"), CompactFieldStreamTests::VariablePayloads);
 	passed &= PrintTestGroup(F("Typed schema"), CompactFieldStreamSchemaTests::Run);
-	passed &= PrintTestGroup(F("LogEntries and ErrorReport"), CompactFieldStreamErrorReportTests::Run);
 #elif CFS_TEST_PROFILE == 3
 	Serial.println(F("CompactFieldStream profile 3: scenarios"));
 	passed &= PrintTestGroup(F("Battery and flow scenario"), CompactFieldStreamScenarios::BatteryAndFlow);
@@ -53,6 +52,9 @@ void setup() {
 	passed &= PrintTestGroup(F("Configuration update scenario"), CompactFieldStreamScenarios::ConfigurationUpdate);
 	passed &= PrintTestGroup(F("Vehicle log scenario"), CompactFieldStreamScenarios::VehicleLog);
 	if (!CompactFieldStreamDemo::Run(Serial)) passed = false;
+#elif CFS_TEST_PROFILE == 4
+	Serial.println(F("CompactFieldStream profile 4: documents"));
+	passed &= PrintTestGroup(F("LogEntries and ErrorReport"), CompactFieldStreamErrorReportTests::Run);
 #endif
 	Serial.println(passed ? F("Selected tests PASSED") : F("Selected tests FAILED"));
 }
