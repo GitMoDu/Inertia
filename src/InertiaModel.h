@@ -39,6 +39,7 @@
 #include "Components/Clock/Model.h"
 #include "Components/Clock/MillisecondAccumulator.h"
 #include "Components/Clock/ArduinoMillisSource.h"
+#include "Components/Clock/ArduinoMicrosSource.h"
 #include "Components/Clock/ElapsedClock.h"
 #include "Components/Clock/SmoothedClock.h"
 #include "Components/Clock/ClockTask.h"
