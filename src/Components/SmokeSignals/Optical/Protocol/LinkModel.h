@@ -16,13 +16,13 @@ namespace Inertia
 				{
 					/// OpticalOutput v1 Discovery & Physical Link (Direct-NRZ balanced 4B/5B).
 					///
-					/// Discovery preamble (14 cells = 700 ms at T = 50000 us):
+					/// Discovery preamble (14 cells = 350 ms at T = 25000 us):
 					///   - Sync + Version (7 cells for v1): `1 0 1 0` + `1 x (Version + 1)` + `0`
-					///     For v1: `1 0 1 0 1 1 0` (7 cells = 350 ms). Higher versions hold `1` for
+					///     For v1: `1 0 1 0 1 1 0` (7 cells = 175 ms). Higher versions hold `1` for
 					///     one additional cell per version increment before the `0` kick edge.
-					///   - Profile (5 cells = 250 ms): single balanced 4B/5B nibble:
+					///   - Profile (5 cells = 125 ms): single balanced 4B/5B nibble:
 					///     `0x0..0x6` = Mono 1..64 regions, `0x8..0xE` = RGB 1..64 regions.
-					///   - Handover (2 cells = 100 ms): dark LOW (`0`), after which payload nibble 0
+					///   - Handover (2 cells = 50 ms): dark LOW (`0`), after which payload nibble 0
 					///     begins immediately at `GetPayloadStartMicros()`.
 					///
 					/// RGB discovery cycles HIGH cells through `W(7), Y(6), C(3), M(5), G(2), R(4), B(1)`
@@ -31,9 +31,9 @@ namespace Inertia
 					struct DiscoveryLink
 					{
 						static constexpr uint8_t Version = Protocol::Version;
-						static constexpr uint32_t CellMicros = 50000UL;
-						static constexpr uint32_t PayloadHandoverMicros = 100000UL;
-						static constexpr uint32_t TrailingPauseMicros = 100000UL;
+						static constexpr uint32_t CellMicros = 25000UL;
+						static constexpr uint32_t PayloadHandoverMicros = 50000UL;
+						static constexpr uint32_t TrailingPauseMicros = 50000UL;
 						static constexpr uint32_t MaxLatenessMicros = CellMicros / 4;
 						static constexpr uint8_t SyncToggleCells = 4; // `1 0 1 0`
 						static constexpr uint8_t VersionHoldCells = Version + 1; // `1 1` for v1

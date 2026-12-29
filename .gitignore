@@ -415,3 +415,5 @@ FodyWeavers.xsd
 *.msm
 *.msp
 *.vcxproj
+session-state
+tests

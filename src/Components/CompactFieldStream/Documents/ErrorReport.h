@@ -230,9 +230,6 @@ namespace Inertia
 						return encoder.EndStructure() == ResultEnum::Success;
 					}
 
-#if defined(ARDUINO_ARCH_AVR)
-					__attribute__((noinline))
-#endif
 					static bool BuildCustom(
 						uint8_t* buffer,
 						size_t capacity,

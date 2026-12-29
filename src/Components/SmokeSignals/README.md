@@ -45,7 +45,7 @@ For normal cooperative use, include `<Components/SmokeSignals/OutputTask.h>` and
 
 To combine cooperative scheduling with payload buffering and retries, wrap the `OutputTask` in `BufferedOutput<OutputTask<OutputType>, Capacity>`: calls to `Start`, `StartPayload`, and `Retry` schedule the task automatically.
 
-Scheduling is cooperative, not a real-time guarantee. For optical v1, cells are 50 ms with a maximum 12.5 ms late step; callback interval, scheduler latency, and blocking work must fit that budget. Other backends may have different timing requirements. A delayed callback can still fail with `TimingOverrun`. The standalone output API remains available for applications using another scheduler or execution model.
+Scheduling is cooperative, not a real-time guarantee. For optical v1, cells are 25 ms with a maximum 6.25 ms late step; callback interval, scheduler latency, and blocking work must fit that budget. Other backends may have different timing requirements. A delayed callback can still fail with `TimingOverrun`. The standalone output API remains available for applications using another scheduler or execution model.
 
 ## Monochrome optical output
 

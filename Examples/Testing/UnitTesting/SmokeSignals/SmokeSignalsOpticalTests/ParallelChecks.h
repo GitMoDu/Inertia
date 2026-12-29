@@ -47,12 +47,12 @@ static bool TestMonochromeParallelEquivalence()
 			CHECK_PARALLEL(mono.GetState() == StateEnum::Active && parallel.GetState() == StateEnum::Active);
 			CHECK_PARALLEL(parallelDriver.Masks[0] == (monoDriver.Level ? 7 : 0));
 			CHECK_PARALLEL(monoDriver.Writes == parallelDriver.Writes);
-			now += cell == 12 ? 100000UL : 50000UL;
+			now += cell == 12 ? 50000UL : 25000UL;
 		}
 		mono.Update(now);
 		parallel.Update(now);
 		CHECK_PARALLEL(!monoDriver.Level && parallelDriver.Masks[0] == 0);
-		now += 100000UL;
+		now += 50000UL;
 		mono.Update(now);
 		parallel.Update(now);
 		CHECK_PARALLEL(mono.GetState() == StateEnum::Completed && parallel.GetState() == StateEnum::Completed);
@@ -90,11 +90,11 @@ static bool TestParallelWaveform()
 		output.Update(now);
 		CHECK_PARALLEL(output.GetState() == StateEnum::Active);
 		for (uint8_t lane = 0; lane < Lanes; ++lane) CHECK_PARALLEL(driver.Masks[lane] == expected);
-		now += 50000UL;
+		now += 25000UL;
 	}
 	output.Update(now);
 	for (uint8_t lane = 0; lane < Lanes; ++lane) CHECK_PARALLEL(driver.Masks[lane] == 0);
-	now += 100000UL;
+	now += 50000UL;
 	const uint16_t streams = Rgb ? Lanes * 3 : Lanes;
 	const uint16_t groups = 6 / streams + 1;
 	for (uint16_t group = 0; group < groups; ++group)
@@ -114,12 +114,12 @@ static bool TestParallelWaveform()
 				}
 				CHECK_PARALLEL(driver.Masks[lane] == mask);
 			}
-			now += 50000UL;
+			now += 25000UL;
 		}
 	}
 	output.Update(now);
 	for (uint8_t lane = 0; lane < Lanes; ++lane) CHECK_PARALLEL(driver.Masks[lane] == 0);
-	now += 100000UL;
+	now += 50000UL;
 	output.Update(now);
 	CHECK_PARALLEL(output.GetState() == StateEnum::Completed && driver.Ends == 1 && !driver.Acquired);
 	return true;
@@ -144,7 +144,7 @@ static bool TestParallelFailures()
 	CHECK_PARALLEL(output.GetState() == StateEnum::Cancelled && driver.Ends == 1);
 	CHECK_PARALLEL(output.Start(payload, 1) == StartResultEnum::Accepted);
 	output.Update(0);
-	output.Update(62501);
+	output.Update(31251);
 	CHECK_PARALLEL(output.GetState() == StateEnum::Failed && output.GetLastError() == OpticalError::TimingOverrun);
 	CHECK_PARALLEL(output.Start(payload, 1) == StartResultEnum::Accepted);
 	driver.FailWrite = true;
@@ -238,7 +238,7 @@ static bool TestParallelLaneRenderer()
 
 	// Pixel count smaller than RequiredLedCount fails cleanly and blacks out all sink pixels.
 	sink.Count = 10;
-	renderer.Render(sink, 0);
+	CHECK_PARALLEL(renderer.Render(sink, 0));
 	CHECK_PARALLEL(renderer.GetLastError() == Renderer::ErrorEnum::InvalidPayload);
 	CHECK_PARALLEL(!renderer.IsActive());
 	for (uint8_t i = 0; i < 10; ++i) CHECK_PARALLEL(!sink.Active[i] && sink.Masks[i] == 0);
@@ -246,7 +246,7 @@ static bool TestParallelLaneRenderer()
 	// Valid render activates all 4 lane blobs (0-1, 3-4, 6-7, 9-10) and leaves gaps/tail inactive.
 	sink.Count = 12;
 	CHECK_PARALLEL(renderer.Start(payload, sizeof(payload)) == Renderer::ErrorEnum::None);
-	renderer.Render(sink, 0);
+	CHECK_PARALLEL(renderer.Render(sink, 0));
 	CHECK_PARALLEL(renderer.IsActive());
 	for (uint8_t lane = 0; lane < 4; ++lane)
 	{
@@ -257,9 +257,19 @@ static bool TestParallelLaneRenderer()
 	}
 	CHECK_PARALLEL(!sink.Active[11] && sink.Masks[11] == 0);
 
+	// Mid-cell render skips redundant frame output; next cell boundary redraws.
+	CHECK_PARALLEL(!renderer.Render(sink, 1000));
+	CHECK_PARALLEL(renderer.Render(sink, 25000));
+	for (uint8_t lane = 0; lane < 4; ++lane)
+	{
+		const uint8_t start = lane * 3;
+		CHECK_PARALLEL(sink.Active[start] && sink.Masks[start] == 0);
+		CHECK_PARALLEL(sink.Active[start + 1] && sink.Masks[start + 1] == 0);
+	}
+
 	// Cancel produces a clean blackout on the next Render call.
 	renderer.Cancel();
-	renderer.Render(sink, 100);
+	CHECK_PARALLEL(renderer.Render(sink, 25100));
 	CHECK_PARALLEL(!renderer.IsActive());
 	for (uint8_t i = 0; i < 12; ++i) CHECK_PARALLEL(!sink.Active[i] && sink.Masks[i] == 0);
 	return true;

@@ -16,7 +16,7 @@ namespace Inertia
 				{
 					/// Shared global-brightness v1 discovery preamble (Direct-NRZ).
 					/// Emits Sync+Version (`1 0 1 0 1 1 0` for v1), 5-cell balanced 4B/5B Profile,
-					/// then a 2-cell (100 ms) dark LOW handover.
+					/// then a 2-cell (50 ms) dark LOW handover.
 					class DiscoverySequence
 					{
 						uint8_t ProfileCode = 0;

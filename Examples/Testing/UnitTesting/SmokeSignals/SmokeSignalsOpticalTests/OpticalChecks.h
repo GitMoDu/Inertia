@@ -76,22 +76,22 @@ static bool TestWaveform()
 		output.Update(now);
 		CHECK(output.GetState() == StateEnum::Active);
 		CHECK(sink.Level == (discovery[i] == '1'));
-		now += 50000UL;
+		now += 25000UL;
 	}
 	output.Update(now);
 	CHECK(!sink.Level);
-	now += 100000UL;
+	now += 50000UL;
 	for (uint8_t i = 0; i < 35; ++i)
 	{
 		output.Update(now);
 		CHECK(output.GetState() == StateEnum::Active);
 		CHECK(sink.Level == (encoded[i] == '1'));
-		now += 50000UL;
+		now += 25000UL;
 	}
 	output.Update(now);
 	CHECK(output.GetState() == StateEnum::Active);
 	CHECK(!sink.Level);
-	now += 100000UL;
+	now += 50000UL;
 	output.Update(now);
 	CHECK(output.GetState() == StateEnum::Completed);
 	CHECK(output.GetLastError() == OpticalError::None);
@@ -147,9 +147,9 @@ static bool TestFailures()
 	const uint8_t bytes[] = { 1 };
 	CHECK(output.Start(bytes, 1) == StartResultEnum::Accepted);
 	output.Update(0);
-	output.Update(62500UL);
+	output.Update(31250UL);
 	CHECK(output.GetState() == StateEnum::Active && output.GetLastError() == OpticalError::None);
-	output.Update(112501UL);
+	output.Update(56251UL);
 	CHECK(output.GetState() == StateEnum::Failed && output.GetLastError() == OpticalError::TimingOverrun);
 	CHECK(!sink.Acquired && !output.HasCleanupFailed());
 

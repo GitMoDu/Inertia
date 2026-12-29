@@ -81,9 +81,8 @@ namespace Inertia
 
 				bool OnBoot()
 				{
-					const uint32_t nowMillis = millis();
 					LastTimeUpdateMillis = TimeSource.Millis();
-					LastInternalUpdateMillis = nowMillis;
+					LastInternalUpdateMillis = LastTimeUpdateMillis;
 					UptimeAccumulator.Reset();
 
 					const auto loaded = Storage.Load();
@@ -145,7 +144,7 @@ namespace Inertia
 
 				bool Callback() final
 				{
-					const uint32_t nowMillis = millis();
+					const uint32_t nowMillis = TimeSource.Millis();
 					switch (State)
 					{
 					case StateEnum::Active:
@@ -182,7 +181,7 @@ namespace Inertia
 							if (AsyncStorage.GetLastCompletedStatus() == SaveStatusEnum::Completed)
 							{
 								State = StateEnum::Active;
-								LastWriteMillis = millis();
+								LastWriteMillis = TimeSource.Millis();
 								LastInternalUpdateMillis = LastWriteMillis;
 								TS::Task::delay(0);
 							}

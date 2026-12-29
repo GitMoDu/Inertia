@@ -27,9 +27,6 @@ namespace CompactFieldStreamErrorReportTests
 			&& a.Value == b.Value;
 	}
 
-#if defined(ARDUINO_ARCH_AVR)
-	__attribute__((noinline))
-#endif
 	inline bool ExpectBeginConcept(Decoder& decoder, ConceptEnum concept)
 	{
 		EntryStruct entry{};
@@ -39,9 +36,6 @@ namespace CompactFieldStreamErrorReportTests
 			&& entry.Parameter == static_cast<uint64_t>(concept);
 	}
 
-#if defined(ARDUINO_ARCH_AVR)
-	__attribute__((noinline))
-#endif
 	inline bool ExpectEnd(Decoder& decoder)
 	{
 		EntryStruct entry{};
@@ -50,9 +44,6 @@ namespace CompactFieldStreamErrorReportTests
 			&& entry.Code == static_cast<uint8_t>(MetaEnum::StructureEnd);
 	}
 
-#if defined(ARDUINO_ARCH_AVR)
-	__attribute__((noinline))
-#endif
 	inline bool ExpectUnsigned(Decoder& decoder, NumericEnum code, uint32_t expected)
 	{
 		EntryStruct entry{};
@@ -64,9 +55,6 @@ namespace CompactFieldStreamErrorReportTests
 			&& actual == expected;
 	}
 
-#if defined(ARDUINO_ARCH_AVR)
-	__attribute__((noinline))
-#endif
 	inline bool ExpectSigned(Decoder& decoder, NumericEnum code, int32_t expected)
 	{
 		EntryStruct entry{};
@@ -78,9 +66,6 @@ namespace CompactFieldStreamErrorReportTests
 			&& actual == expected;
 	}
 
-#if defined(ARDUINO_ARCH_AVR)
-	__attribute__((noinline))
-#endif
 	inline bool ExpectConceptCode(Decoder& decoder, ConceptEnum concept, uint32_t expectedCode)
 	{
 		return ExpectBeginConcept(decoder, concept)
@@ -88,9 +73,6 @@ namespace CompactFieldStreamErrorReportTests
 			&& ExpectEnd(decoder);
 	}
 
-#if defined(ARDUINO_ARCH_AVR)
-	__attribute__((noinline))
-#endif
 	inline bool ExpectFirmware(Decoder& decoder, uint16_t major, uint16_t minor, uint16_t patch)
 	{
 		return ExpectBeginConcept(decoder, ConceptEnum::Firmware)
@@ -100,9 +82,6 @@ namespace CompactFieldStreamErrorReportTests
 			&& ExpectEnd(decoder);
 	}
 
-#if defined(ARDUINO_ARCH_AVR)
-	__attribute__((noinline))
-#endif
 	inline bool ExpectBaseId(Decoder& decoder)
 	{
 		uint64_t streamVersion = 0;
@@ -114,9 +93,6 @@ namespace CompactFieldStreamErrorReportTests
 			&& ExpectEnd(decoder);
 	}
 
-#if defined(ARDUINO_ARCH_AVR)
-	__attribute__((noinline))
-#endif
 	inline bool ExpectLogSection(Decoder& decoder, const LogEntryStruct* expected, size_t expectedCount)
 	{
 		EntryStruct entry{};

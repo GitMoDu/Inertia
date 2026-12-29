@@ -103,8 +103,8 @@ bool TestSingleRegionRgbDiscoveryVector()
 	ParallelTransmitter<1, 4, LaneModeEnum::Rgb> sender;
 	CHECK((ParallelLink<1, LaneModeEnum::Rgb>::Mode == 0x08));
 	CHECK(sender.Start(payload, sizeof(payload)) == ErrorEnum::None);
-	// Discovery 700 ms + (6 nibbles / 3 + 1 = 3 groups * 250 ms = 750 ms) + trailing 100 ms = 1550 ms
-	CHECK(sender.GetNominalDurationMicros() == 1550000UL);
+	// Discovery 350 ms + (6 nibbles / 3 + 1 = 3 groups * 125 ms = 375 ms) + trailing 50 ms = 775 ms
+	CHECK(sender.GetNominalDurationMicros() == 775000UL);
 
 	uint32_t now = UINT32_MAX - 100000UL;
 	for (uint8_t cell = 0; cell < DiscoveryLink::EncodedCells; ++cell)
@@ -114,7 +114,7 @@ bool TestSingleRegionRgbDiscoveryVector()
 		now += DiscoveryLink::CellMicros;
 	}
 	sender.Step(now);
-	CHECK(sender.GetColorMask(0) == 0); // 2-cell (100 ms) handover
+	CHECK(sender.GetColorMask(0) == 0); // 2-cell (50 ms) handover
 	sender.Cancel();
 	CHECK(!sender.IsActive());
 	return true;

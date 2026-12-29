@@ -69,20 +69,20 @@ static bool TestStripOutput()
 	{
 		output.Update(now);
 		CHECK_DRIVER(transport.Last[0] == (discovery[cell] == '1' ? 40 : 5));
-		now += 50000UL;
+		now += 25000UL;
 	}
 	output.Update(now);
 	CHECK_DRIVER(transport.Last[0] == 5);
-	now += 100000UL;
+	now += 50000UL;
 	for (uint8_t cell = 0; cell < 35; ++cell)
 	{
 		output.Update(now);
 		CHECK_DRIVER(transport.Last[0] == (encoded[cell] == '1' ? 40 : 5));
-		now += 50000UL;
+		now += 25000UL;
 	}
 	output.Update(now);
 	CHECK_DRIVER(transport.Last[0] == 5);
-	now += 100000UL;
+	now += 50000UL;
 	output.Update(now);
 	CHECK_DRIVER(output.GetState() == StateEnum::Completed);
 	for (size_t i = 0; i < transport.Size; ++i) CHECK_DRIVER(transport.Last[i] == 0);

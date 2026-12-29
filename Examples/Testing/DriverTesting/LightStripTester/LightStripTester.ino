@@ -5,12 +5,12 @@
 
 #if defined(ARDUINO_ARCH_AVR)
 // Select exactly one AVR driver.
-#define STRIP_DRIVER_AVR_WS2812B_RGB_BITBANG
+//#define STRIP_DRIVER_AVR_WS2812B_RGB_BITBANG
 //#define STRIP_DRIVER_AVR_WS2812B_RGB_SPI // Selects 4 or 8 MHz SPI based on F_CPU.
 //#define STRIP_DRIVER_AVR_WS2812B_RGB_SPI_4MHZ
 //#define STRIP_DRIVER_AVR_WS2812B_RGB_SPI_8MHZ // ATmega at 16 MHz only.
 //#define STRIP_DRIVER_AVR_SK6812_RGB_BITBANG
-//#define STRIP_DRIVER_AVR_SK6812_RGBW_BITBANG
+#define STRIP_DRIVER_AVR_SK6812_RGBW_BITBANG
 //#define STRIP_DRIVER_AVR_SK6812_RGB_SPI // Selects 4 or 8 MHz SPI based on F_CPU.
 //#define STRIP_DRIVER_AVR_SK6812_RGBW_SPI // Selects 4 or 8 MHz SPI based on F_CPU.
 //#define STRIP_DRIVER_AVR_SK6812_RGB_SPI_4MHZ
@@ -154,7 +154,7 @@ namespace
 	using StripDriver = Inertia::Drivers::Light::LedStrip::Sk6812::Avr::BitBangRgbDriver<OutputPin, LedCount>;
 	StripDriver Strip{};
 #elif defined(STRIP_DRIVER_AVR_SK6812_RGBW_BITBANG)
-	static constexpr uint8_t OutputPin = 11;
+	static constexpr uint8_t OutputPin = 8;
 	using StripOutput = Inertia::Drivers::Light::LedStrip::Sk6812::OutputFormat::Rgbw;
 	using StripDriver = Inertia::Drivers::Light::LedStrip::Sk6812::Avr::BitBangRgbwDriver<OutputPin, LedCount>;
 	StripDriver Strip{};

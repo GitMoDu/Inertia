@@ -84,7 +84,7 @@ namespace Inertia
 						return Sender.GetLastError();
 					}
 
-					void Render(IOpticalPixelSink& sink, const uint32_t timestamp)
+					bool Render(IOpticalPixelSink& sink, const uint32_t timestamp)
 					{
 						const uint16_t count = sink.GetPixelCount();
 						if (Sender.IsActive())
@@ -92,6 +92,10 @@ namespace Inertia
 							if (count < RequiredLedCount)
 							{
 								Sender.Fail(ErrorEnum::InvalidPayload);
+							}
+							else if (!Sender.IsStepDue(timestamp))
+							{
+								return false;
 							}
 							else
 							{
@@ -113,6 +117,8 @@ namespace Inertia
 								sink.SetPixel(index, false, 0);
 							}
 						}
+
+						return true;
 					}
 				};
 			}
