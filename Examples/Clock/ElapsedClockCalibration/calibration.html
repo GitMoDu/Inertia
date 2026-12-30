@@ -10,7 +10,7 @@ body{font:16px system-ui,sans-serif;max-width:850px;margin:2rem auto;padding:0 1
 </head>
 <body>
 <h1>Elapsed clock calibration</h1>
-<section class="warning">Upload the ElapsedClockCalibration sketch first. The board reports its implemented hardware sources (Uno: Timer1 and Timer2). The selected timer is exclusively owned; avoid competing PWM, Servo, tone or other timer users. Close the serial monitor. Use Chrome or Edge with Web Serial in a secure context. This page sends no data to a server and saves nothing to the board.</section>
+<section class="warning">Upload the ElapsedClockCalibration sketch first. Sources include Uno Timer1/Timer2 and Maple Mini TIM1–TIM4/internal-LSI RTC. The selected source is exclusively owned; avoid competing timer or RTC users. The Maple RTC may attach to a retained LSI configuration and assumes prescaler 39; do not use it with an RTC configured by another application. Close the serial monitor. Use Chrome or Edge with Web Serial in a secure context. This page sends no data to a server and saves nothing to the board.</section>
 <section>
 <h2>1. Connect</h2>
 <button id="connect">Connect</button><button id="disconnect" disabled>Disconnect</button>

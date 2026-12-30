@@ -4,11 +4,10 @@
 #define _TASK_OO_CALLBACKS
 #include <TScheduler.hpp>
 #include <InertiaModel.h>
-#include <Drivers/Clock/AvrTimer1InterruptCounter.h>
-#include <Drivers/Clock/AvrTimer2Counter.h>
+#include <InertiaDrivers.h>
 
 using namespace Inertia::Components::Clock;
-#if defined(ARDUINO_ARCH_AVR)
+#if defined(ARDUINO_ARCH_AVR) || defined(INERTIA_HAS_MAPLE_TIMER_CLOCK) || defined(INERTIA_HAS_MAPLE_RTC_CLOCK)
 using namespace Inertia::Drivers::Clock;
 #endif
 
@@ -21,6 +20,12 @@ ISR(TIMER2_COMPA_vect) { Timer2Hardware::OnCompare(); }
 
 TS::Scheduler Scheduler;
 template<typename TimerType>
+bool StartCounter(TimerType& timer) { return timer.Start(); }
+#if defined(INERTIA_HAS_MAPLE_RTC_CLOCK)
+bool StartCounter(MapleRtcCounter& timer) { return timer.StartResult(true) == ClockResult::Success; }
+#endif
+
+template<typename TimerType>
 struct CalibrationSource
 {
 	TimerType Timer;
@@ -31,7 +36,7 @@ struct CalibrationSource
 	static bool Start(void* object)
 	{
 		CalibrationSource& self = *static_cast<CalibrationSource*>(object);
-		return self.Timer.Start() && self.Clock.Begin() == ClockResult::Success
+		return StartCounter(self.Timer) && self.Clock.Begin() == ClockResult::Success
 			&& self.Calibrated.Begin() == ClockResult::Success && self.Calibrated.SetRatePpb(0) == ClockResult::Success
 			&& self.Maintenance.Start() == ClockResult::Success;
 	}
@@ -41,7 +46,12 @@ struct CalibrationSource
 		self.Maintenance.Stop(); self.Calibrated.Stop(); self.Clock.Stop(); self.Timer.Stop();
 	}
 	static ClockResult Rate(void* object, int32_t rate)
-	{ return static_cast<CalibrationSource*>(object)->Calibrated.SetRatePpb(rate); }
+	{
+		CalibrationSource& self = *static_cast<CalibrationSource*>(object);
+		ClockResult result = self.Calibrated.SetRatePpb(0);
+		if (result == ClockResult::Success) result = self.Calibrated.Begin();
+		return result == ClockResult::Success ? self.Calibrated.SetRatePpb(rate) : result;
+	}
 	static ClockResult Read(void* object, ClockSnapshot& raw, ClockSnapshot& adjusted)
 	{
 		CalibrationSource& self = *static_cast<CalibrationSource*>(object);
@@ -67,12 +77,30 @@ CalibrationSource<AvrTimer1InterruptCounter> Timer1;
 #if defined(INERTIA_HAS_AVR_TIMER2_CLOCK)
 CalibrationSource<AvrTimer2Counter> Timer2;
 #endif
+#if defined(INERTIA_HAS_MAPLE_TIMER_CLOCK)
+CalibrationSource<MapleTimerCounter<1>> Maple1;
+CalibrationSource<MapleTimerCounter<2>> Maple2;
+CalibrationSource<MapleTimerCounter<3>> Maple3;
+CalibrationSource<MapleTimerCounter<4>> Maple4;
+#endif
+#if defined(INERTIA_HAS_MAPLE_RTC_CLOCK)
+CalibrationSource<MapleRtcCounter> MapleRtc;
+#endif
 SourceEntry Sources[] = {
 #if defined(INERTIA_HAS_AVR_TIMER1_CLOCK)
 	{"Timer1", &Timer1, decltype(Timer1)::Start, decltype(Timer1)::Stop, decltype(Timer1)::Rate, decltype(Timer1)::Read, decltype(Timer1)::Top},
 #endif
 #if defined(INERTIA_HAS_AVR_TIMER2_CLOCK)
 	{"Timer2", &Timer2, decltype(Timer2)::Start, decltype(Timer2)::Stop, decltype(Timer2)::Rate, decltype(Timer2)::Read, decltype(Timer2)::Top},
+#endif
+#if defined(INERTIA_HAS_MAPLE_TIMER_CLOCK)
+	{"TIM1", &Maple1, decltype(Maple1)::Start, decltype(Maple1)::Stop, decltype(Maple1)::Rate, decltype(Maple1)::Read, decltype(Maple1)::Top},
+	{"TIM2", &Maple2, decltype(Maple2)::Start, decltype(Maple2)::Stop, decltype(Maple2)::Rate, decltype(Maple2)::Read, decltype(Maple2)::Top},
+	{"TIM3", &Maple3, decltype(Maple3)::Start, decltype(Maple3)::Stop, decltype(Maple3)::Rate, decltype(Maple3)::Read, decltype(Maple3)::Top},
+	{"TIM4", &Maple4, decltype(Maple4)::Start, decltype(Maple4)::Stop, decltype(Maple4)::Rate, decltype(Maple4)::Read, decltype(Maple4)::Top},
+#endif
+#if defined(INERTIA_HAS_MAPLE_RTC_CLOCK)
+	{"RTC", &MapleRtc, decltype(MapleRtc)::Start, decltype(MapleRtc)::Stop, decltype(MapleRtc)::Rate, decltype(MapleRtc)::Read, decltype(MapleRtc)::Top},
 #endif
 	{nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr}
 };
@@ -107,7 +135,7 @@ void ProcessCommand()
 	if (strcmp(Command, "HELLO") == 0)
 	{
 		Serial.print(F("SOURCES"));
-		for (SourceEntry* source = Sources; source->Name; ++source) { Serial.print(' '); Serial.print(source->Name); }
+		for (SourceEntry* source = Sources; source->Name; source++) { Serial.print(' '); Serial.print(source->Name); }
 		Serial.println();
 		if (Active) Ready(); else Serial.println(F("ERROR no active source; select an available source"));
 		return;
@@ -115,7 +143,7 @@ void ProcessCommand()
 	if (strncmp(Command, "SELECT ", 7) == 0)
 	{
 		if (Running) { Serial.println(F("ERROR measurement already running")); return; }
-		for (SourceEntry* source = Sources; source->Name; ++source)
+		for (SourceEntry* source = Sources; source->Name; source++)
 			if (strcmp(Command + 7, source->Name) == 0) { Select(*source); return; }
 		Serial.println(F("ERROR unknown source"));
 		return;

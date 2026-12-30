@@ -36,7 +36,7 @@ if (typeof document !== 'undefined') {
 	  if (pending && pending.kind === 'hello') pending.sources = names;
 	  buttons(); return;
 	}
-	if (line.startsWith('ERROR ')) { activeSource = ''; buttons(); fail(line); return; }
+	if (line.startsWith('ERROR ')) { activeSource = ''; ui.source.value = ''; buttons(); fail(line); return; }
 	if (!pending) return;
 	if (pending.kind === 'hello' || pending.kind === 'select') {
 	  const match = /^READY ([1-9]\d*) ([1-9]\d*) ([A-Za-z][A-Za-z0-9]*)$/.exec(line);
@@ -111,6 +111,7 @@ if (typeof document !== 'undefined') {
 	  await new Promise(resolve => setTimeout(resolve, 2000));
 	  const response = wait('hello', 5000); response.catch(() => {});
 	  await send('HELLO'); ui.status.textContent = await response;
+	  ui.rate.value = 0; ui.result.textContent = 'No measurement yet for ' + activeSource + '.';
 	} catch (error) { log('ERROR ' + error.message); await disconnect(); }
 	finally { busy = false; buttons(); }
   };
@@ -131,7 +132,7 @@ if (typeof document !== 'undefined') {
 	if (!Number.isInteger(duration) || duration < 30 || duration > 1800 || !Number.isInteger(rate) || rate <= -1000000000 || rate >= 1000000000) { log('ERROR invalid duration or rate.'); return; }
 	busy = true; buttons(); ui.result.textContent = 'Measuring...';
 	try {
-	  const response = wait('run', (duration + 30) * 1000, duration); response.catch(() => {});
+	  const response = wait('run', (duration * 2 + 30) * 1000, duration); response.catch(() => {});
 	  await send(`RUN ${duration} ${rate}`);
 	  const result = await response;
 	  const candidate = calculateRate(result.reference, result.raw);
