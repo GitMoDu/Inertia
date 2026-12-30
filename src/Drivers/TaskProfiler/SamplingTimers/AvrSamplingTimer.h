@@ -184,11 +184,6 @@ namespace Inertia
 						SREG = savedSreg;
 					}
 				};
-
-				ISR(TIMER1_COMPA_vect)
-				{
-					AvrSamplingTimer<AvrTimerEnum::Timer1ChannelA>::HandleCompareMatch();
-				}
 			}
 		}
 	}
