@@ -1,6 +1,6 @@
 #ifndef _INERTIA_ELAPSED_CLOCK_HARDWARE_CHECKS_h_
 #define _INERTIA_ELAPSED_CLOCK_HARDWARE_CHECKS_h_
-#include <Drivers/Clock/AvrTimerCounter.h>
+#include <InertiaDrivers.h>
 
 namespace ElapsedClockChecks
 {
