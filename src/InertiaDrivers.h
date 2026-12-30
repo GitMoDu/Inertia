@@ -6,9 +6,11 @@
 #include "Drivers/TaskProfiler/SamplingTimers/StmSamplingTimer.h"
 #include "Drivers/TaskProfiler/SamplingTimers/AvrSamplingTimer.h"
 
-// Timer-backed counter sources. Interrupt vectors are bound explicitly by the application.
+// Hardware counter sources.
 #include "Drivers/Clock/AvrTimer1InterruptCounter.h"
 #include "Drivers/Clock/AvrTimer2Counter.h"
+#include "Drivers/Clock/MapleTimerCounter.h"
+#include "Drivers/Clock/MapleRtcCounter.h"
 
 // Hardware interface driver base and helpers.
 #include "Drivers/HardwareInterface/Serial/SerialInterface.h"
